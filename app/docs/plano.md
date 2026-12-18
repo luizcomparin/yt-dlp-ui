@@ -1,7 +1,7 @@
 # Plano do projeto: yt-dlp UI
 
-> Status: **todas as fases (0–8) concluídas**. Próximos passos: features futuras F1–F6. Stack: Electron + React + TypeScript (ver [decisoes/0001-stack.md](decisoes/0001-stack.md)).
-> Última revisão: 2026-11-11.
+> Status: **todas as fases (0–8) concluídas**. Features futuras: F7 (exportar para CD) ✅; próximas: F1–F6. Stack: Electron + React + TypeScript (ver [decisoes/0001-stack.md](decisoes/0001-stack.md)).
+> Última revisão: 2026-12-17.
 
 ## 1. Objetivo
 
@@ -42,7 +42,7 @@ UI desktop que encapsula **yt-dlp + ffmpeg** (e outras ferramentas) para baixar 
 | F4 | Normalização de volume (ffmpeg `loudnorm`) ou tag ReplayGain. |
 | F5 | Dividir por capítulos (`--split-chapters`) para álbuns em vídeo único. |
 | F6 | Editor de tags (artista/título) e preview de áudio. |
-| F7 | Exportar para CD (CD de áudio ou de MP3): conversão, divisão por disco, numeração pela playlist, tags/CD-Text, volume uniforme. Levantamento completo e decisões em aberto em [propostas/cd-player.md](propostas/cd-player.md). Depende de F1 (conversão) e se beneficia de F4 (volume). |
+| F7 ✅ | Exportar para CD (CD de áudio e/ou de MP3): conversão de cópias, divisão por disco, numeração, tags/CD-Text, volume uniforme, leitura de uma pasta qualquer. Levantamento em [propostas/cd-player.md](propostas/cd-player.md), decisões na [ADR 0004](decisoes/0004-exportar-cd.md), implementação em [modulos/cdexport.md](modulos/cdexport.md). Cobre parte da F1 (mp3, só como exportação) e da F4 (volume, só na exportação). |
 
 ## 3. Dependências externas
 
@@ -234,7 +234,8 @@ Desligado, a capa mantém a proporção original (16:9).
 
 | Tema | Decisão |
 |---|---|
-| Formato padrão | Original (opus/m4a). mp3 é feature futura (F1). |
+| Formato padrão | Original (opus/m4a). mp3 como formato de download é feature futura (F1); para CD, o app exporta cópias em mp3/WAV (F7). |
+| Exportar para CD | CD de MP3 e/ou de áudio, cópias separadas, 320 kbps, gravação por ferramenta externa: ver [decisoes/0004-exportar-cd.md](decisoes/0004-exportar-cd.md). |
 | Distribuição | Pública e gratuita: GitHub Releases (gerado pelo Actions) + página no GitHub Pages, sem assinatura de código: ver [decisoes/0003-distribuicao-github.md](decisoes/0003-distribuicao-github.md). |
 | Stack | Electron + React + TypeScript (Zustand, Tailwind, electron-vite, electron-builder): ver [decisoes/0001-stack.md](decisoes/0001-stack.md). |
 | Banco | SQLite via `node:sqlite` embutido, sem módulo nativo: ver [decisoes/0002-sqlite.md](decisoes/0002-sqlite.md). |

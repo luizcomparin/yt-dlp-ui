@@ -6,6 +6,7 @@ import { initQueue, shutdownQueue } from './queue/manager'
 import { killConsole } from './console'
 import { startClipboardWatch, stopClipboardWatch } from './system/clipboard'
 import { cancelPlaylistLoad } from './playlist/service'
+import { cancelExport } from './cdexport'
 import { closeDb, openDb } from './db'
 import { dbFile } from './paths'
 
@@ -87,14 +88,14 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-// Ao sair, mata os yt-dlp em andamento (e seus filhos) para não deixar processos órfãos.
+// Ao sair, mata os yt-dlp/ffmpeg em andamento (e seus filhos) para não deixar processos órfãos.
 let quitting = false
 app.on('before-quit', (e) => {
   if (quitting) return
   e.preventDefault()
   quitting = true
   stopClipboardWatch()
-  void Promise.allSettled([shutdownQueue(), cancelPlaylistLoad(), killConsole()]).finally(() => {
+  void Promise.allSettled([shutdownQueue(), cancelPlaylistLoad(), killConsole(), cancelExport()]).finally(() => {
     closeDb()
     app.quit()
   })

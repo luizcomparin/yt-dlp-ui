@@ -5,6 +5,8 @@ import { SettingsPanel } from './components/SettingsPanel'
 import { QueuePanel } from './components/QueuePanel'
 import { ErrorsDialog } from './components/ErrorsDialog'
 import { ConsoleDialog } from './components/ConsoleDialog'
+import { CdExportDialog } from './components/CdExportDialog'
+import { useCd } from './store/cdexport'
 import { useConsole } from './store/console'
 import { useErrors } from './store/errors'
 import { PlaylistView } from './components/PlaylistView'
@@ -33,6 +35,8 @@ export default function App() {
 
   const [showErrors, setShowErrors] = useState(false)
   const [showConsole, setShowConsole] = useState(false)
+  const [showCd, setShowCd] = useState(false)
+  const cdRunning = useCd((s) => !!s.exportState?.running)
   const [clipUrl, setClipUrl] = useState<string | null>(null)
   const consoleRunning = useConsole((s) => s.running)
   const unseenErrors = useErrors((s) => s.unseen)
@@ -104,6 +108,13 @@ export default function App() {
           {'>_'}
         </button>
         <button
+          className={`shrink-0 rounded-md px-3 py-1.5 text-sm ${cdRunning ? 'bg-sky-500/20 text-sky-300' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}
+          onClick={() => setShowCd(true)}
+          title="CD / MP3: converter os arquivos baixados (ou de uma pasta) para gravar CD de MP3 ou CD de áudio"
+        >
+          CD / MP3{cdRunning && ' …'}
+        </button>
+        <button
           className={`shrink-0 rounded-md px-3 py-1.5 text-sm ${failedJobs || unseenErrors ? 'bg-rose-500/15 text-rose-300 hover:bg-rose-500/25' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}
           onClick={() => setShowErrors(true)}
           title="Log de erros: falhas de download e faixas indisponíveis"
@@ -135,6 +146,7 @@ export default function App() {
 
       {showErrors && <ErrorsDialog onClose={() => setShowErrors(false)} />}
       {showConsole && <ConsoleDialog onClose={() => setShowConsole(false)} />}
+      {showCd && <CdExportDialog onClose={() => setShowCd(false)} />}
 
       {clipUrl && (
         <div className="fixed top-16 right-4 z-40 w-96 rounded-lg border border-sky-500/30 bg-[#161a21] p-3 text-xs shadow-2xl" role="status">

@@ -32,7 +32,8 @@ const api: RendererApi = {
   shell: {
     showItem: (path) => ipcRenderer.invoke(IpcChannels.shellShowItem, path),
     openLogs: () => ipcRenderer.invoke(IpcChannels.shellOpenLogs),
-    openExternal: (url) => ipcRenderer.invoke(IpcChannels.shellOpenExternal, url)
+    openExternal: (url) => ipcRenderer.invoke(IpcChannels.shellOpenExternal, url),
+    openPath: (path) => ipcRenderer.invoke(IpcChannels.shellOpenPath, path)
   },
   console: {
     run: (req) => ipcRenderer.invoke(IpcChannels.consoleRun, req),
@@ -67,6 +68,14 @@ const api: RendererApi = {
   library: {
     folderInfo: (outputDir, videoIds) => ipcRenderer.invoke(IpcChannels.folderInfo, outputDir, videoIds),
     writeM3u: (req) => ipcRenderer.invoke(IpcChannels.m3uWrite, req)
+  },
+  cd: {
+    scanFolder: (dir, recursive) => ipcRenderer.invoke(IpcChannels.cdScanFolder, dir, recursive),
+    resolvePlaylist: (outputDir, items) => ipcRenderer.invoke(IpcChannels.cdResolvePlaylist, outputDir, items),
+    start: (req) => ipcRenderer.invoke(IpcChannels.cdStart, req),
+    cancel: () => ipcRenderer.invoke(IpcChannels.cdCancel),
+    state: () => ipcRenderer.invoke(IpcChannels.cdState),
+    onEvent: (cb) => subscribe(IpcChannels.cdEvent, cb)
   },
   clipboard: {
     onUrl: (cb) => subscribe(IpcChannels.clipboardUrl, cb)

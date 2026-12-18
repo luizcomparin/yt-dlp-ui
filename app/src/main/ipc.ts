@@ -2,6 +2,8 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import {
   IpcChannels,
   type AppInfo,
+  type CdExportRequest,
+  type CdPlaylistItem,
   type ConsoleRunRequest,
   type DepName,
   type EnqueueItem,
@@ -19,8 +21,9 @@ import { readArchiveIds } from './queue/files'
 import { clearErrors, listErrors } from './errors'
 import { killConsole, runConsole, testCookies } from './console'
 import { folderInfo, writeM3u } from './library'
+import { cancelExport, getCdState, resolvePlaylist, scanFolder, startExport } from './cdexport'
 import { logsDir } from './paths'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 /** Registra todos os handlers de IPC (renderer → main). */
@@ -51,6 +54,11 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IpcChannels.shellOpenExternal, async (_e, url: string) => {
     // só links do YouTube: a UI não deve conseguir abrir URLs arbitrárias
     if (/^https:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(url)) await shell.openExternal(url)
+  })
+  ipcMain.handle(IpcChannels.shellOpenPath, async (_e, path: string) => {
+    // só pastas existentes (nunca executa arquivos)
+    const isDir = await stat(path).then((s) => s.isDirectory()).catch(() => false)
+    if (isDir) await shell.openPath(path)
   })
   ipcMain.handle(IpcChannels.shellOpenLogs, async () => {
     await mkdir(logsDir(), { recursive: true })
@@ -84,6 +92,12 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IpcChannels.folderInfo, (_e, outputDir: string, videoIds: string[]) => folderInfo(outputDir, videoIds))
   ipcMain.handle(IpcChannels.m3uWrite, (_e, req: M3uRequest) => writeM3u(req))
+
+  ipcMain.handle(IpcChannels.cdScanFolder, (_e, dir: string, recursive: boolean) => scanFolder(dir, recursive))
+  ipcMain.handle(IpcChannels.cdResolvePlaylist, (_e, outputDir: string, items: CdPlaylistItem[]) => resolvePlaylist(outputDir, items))
+  ipcMain.handle(IpcChannels.cdStart, (_e, req: CdExportRequest) => startExport(req))
+  ipcMain.handle(IpcChannels.cdCancel, () => cancelExport())
+  ipcMain.handle(IpcChannels.cdState, () => getCdState())
 
   ipcMain.handle(IpcChannels.errorsList, () => listErrors())
   ipcMain.handle(IpcChannels.errorsClear, () => clearErrors())

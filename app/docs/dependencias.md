@@ -7,7 +7,7 @@
 | Ferramenta | Para quê | Como é obtida | Fase |
 |---|---|---|---|
 | `yt-dlp.exe` | Metadados e download. O executável oficial já inclui `mutagen` e os scripts `yt-dlp-ejs` | Baixado pelo app ([deps](modulos/deps.md)) | 1 |
-| `ffmpeg` / `ffprobe` | Extração de áudio, embed e crop da capa | PATH do sistema (WinGet), caminho customizado ou baixado pelo app | 1 |
+| `ffmpeg` / `ffprobe` | Extração de áudio, embed e crop da capa. Na exportação para CD: conversão MP3/WAV, `loudnorm` e leitura de duração/tags (`ffprobe`, que precisa estar na mesma pasta do ffmpeg) | PATH do sistema (WinGet), caminho customizado ou baixado pelo app | 1, F7 |
 | `deno` | Runtime JS que o yt-dlp exige para o YouTube (`--js-runtimes deno:<caminho>`) | Baixado pelo app | 1 |
 | `tar.exe` (Windows) | Extrair os zips do deno e do ffmpeg | Já vem no Windows 10+ | 1 |
 

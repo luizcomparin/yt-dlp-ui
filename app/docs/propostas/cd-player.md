@@ -1,6 +1,6 @@
 # Proposta: exportar para CD (CD player)
 
-> Status: **levantamento, nada implementado**. Todas as decisões estão em aberto (ver [Decisões em aberto](#9-decisões-em-aberto)).
+> Status: **decidido e implementado** (2026-12-17). As escolhas estão na [ADR 0004](../decisoes/0004-exportar-cd.md) e a implementação em [modulos/cdexport.md](../modulos/cdexport.md). O texto abaixo é o levantamento original, mantido como referência.
 > Data do levantamento: 2026-11-11 · Feature futura **F7** no [plano](../plano.md).
 
 ## 1. Objetivo

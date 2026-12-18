@@ -59,13 +59,12 @@ export async function folderInfo(outputDir: string, videoIds: string[]): Promise
 }
 
 /**
- * Gera <pasta>/<playlist>.m3u8. Para cada faixa, procura o arquivo:
+ * Localiza o arquivo baixado de cada vídeo na pasta (ou null):
  *  1) registro em `downloads` (download feito pelo app nessa pasta), se o arquivo ainda existir;
  *  2) arquivo de áudio na pasta cujo nome corresponda ao título (downloads antigos/externos).
  */
-export async function writeM3u(req: M3uRequest): Promise<M3uResult> {
-  const lib = createLibrary(getDb())
-  const files = await audioFilesByKey(req.outputDir)
+export async function resolveFiles(outputDir: string, items: Array<{ videoId: string; title: string | null }>): Promise<Array<string | null>> {
+  const files = await audioFilesByKey(outputDir)
   const recorded = new Map(
     (
       getDb().prepare('SELECT video_id, output_dir, file_path FROM downloads').all() as Array<{
@@ -74,25 +73,39 @@ export async function writeM3u(req: M3uRequest): Promise<M3uResult> {
         file_path: string
       }>
     )
-      .filter((r) => sameDir(r.output_dir, req.outputDir))
+      .filter((r) => sameDir(r.output_dir, outputDir))
       .map((r) => [r.video_id, r.file_path])
+  )
+  return items.map(({ videoId, title }) => {
+    const fromDb = recorded.get(videoId)
+    if (fromDb && existsSync(fromDb)) return fromDb
+    const name = title ? files[nameKey(title)] : undefined
+    return name ? join(outputDir, name) : null
+  })
+}
+
+/** Gera <pasta>/<playlist>.m3u8 com as faixas encontradas (ver `resolveFiles`), na ordem dada. */
+export async function writeM3u(req: M3uRequest): Promise<M3uResult> {
+  const lib = createLibrary(getDb())
+  const tracks = req.videoIds.map((id) => lib.getTrack(id, 0))
+  const found = await resolveFiles(
+    req.outputDir,
+    req.videoIds.map((videoId, i) => ({ videoId, title: tracks[i]?.title ?? null }))
   )
 
   const items: M3uItem[] = []
   const paths: string[] = []
   let missing = 0
-  for (const id of req.videoIds) {
-    const t = lib.getTrack(id, 0)
-    const fromDb = recorded.get(id)
-    let fileName: string | null = fromDb && existsSync(fromDb) ? basename(fromDb) : null
-    if (!fileName && t) fileName = files[nameKey(t.title)] ?? null
-    if (!fileName) {
+  found.forEach((path, i) => {
+    if (!path) {
       missing++
-      continue
+      return
     }
+    const fileName = basename(path)
+    const t = tracks[i]
     items.push({ fileName, title: t?.title ?? fileName, durationSec: t?.duration ?? null })
     paths.push(join(req.outputDir, fileName))
-  }
+  })
   if (!items.length) return { path: null, written: 0, missing, dated: 0 }
   const path = join(req.outputDir, m3uFileName(req.playlistTitle))
   await writeFile(path, buildM3u(items), 'utf8')

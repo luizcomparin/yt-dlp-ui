@@ -77,6 +77,15 @@ export async function resolveToolPaths(): Promise<{ ytdlp: string; ffmpegDir: st
   return { ytdlp: ytdlp!.path, ffmpegDir: dirname(ffmpeg!.path), deno: deno?.path ?? null }
 }
 
+/** ffmpeg e ffprobe (mesma pasta) para conversões feitas pelo app (exportar para CD). */
+export async function resolveFfmpeg(): Promise<{ ffmpeg: string; ffprobe: string }> {
+  const found = await locate('ffmpeg')
+  if (!found) throw new Error('ffmpeg não instalado. Instale pela tela de dependências.')
+  const ffprobe = join(dirname(found.path), 'ffprobe.exe')
+  if (!existsSync(ffprobe)) throw new Error(`ffprobe.exe não encontrado ao lado do ffmpeg (${dirname(found.path)}).`)
+  return { ffmpeg: found.path, ffprobe }
+}
+
 // ---------- instalação ----------
 
 const inFlight = new Map<DepName, Promise<DepStatus>>()

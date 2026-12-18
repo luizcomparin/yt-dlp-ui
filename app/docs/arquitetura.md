@@ -54,6 +54,7 @@ app/
 | console | `console/` | [console](modulos/console.md) | 6 |
 | library (downloads, pasta, M3U) | `library/` | [extras](modulos/extras.md) | 7 |
 | system (clipboard, notificações) | `system/` | [extras](modulos/extras.md) | 7 |
+| cdexport (exportar para CD / MP3) | `cdexport/` | [cdexport](modulos/cdexport.md) | F7 |
 | empacotamento (executável, instância única) | `index.ts`, `electron-builder.yml` | [empacotamento](modulos/empacotamento.md) | 8 |
 
 ## Código compartilhado (`src/shared/`)
@@ -66,6 +67,7 @@ app/
 | `presets.ts` | Regras puras dos presets ([settings](modulos/settings.md#presets)) |
 | `csv.ts` | Geração de CSV para o Excel pt-BR ([errors](modulos/errors.md)) |
 | `antiblock.ts` | Perfis anti-bloqueio e escada de espera ([queue](modulos/queue.md#anti-bloqueio-r13)) |
+| `cdexport.ts` | Nomes seguros, divisão em discos e `.cue` da exportação para CD ([cdexport](modulos/cdexport.md)) |
 
 ## UI (`src/renderer/src/`)
 
@@ -77,6 +79,7 @@ app/
 | Console (`>_`) | [console](modulos/console.md) |
 | M3U, aviso do clipboard, marcas de duplicada | [extras](modulos/extras.md) |
 | Substituir faixa indisponível | [replace](modulos/replace.md) |
+| Tela "CD / MP3" (exportar para CD) | [cdexport](modulos/cdexport.md) |
 | Configurações, presets, cookies | [settings](modulos/settings.md) |
 | Dependências e configurações | [deps](modulos/deps.md) |
 

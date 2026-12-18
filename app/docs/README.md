@@ -8,7 +8,7 @@
 | [arquitetura.md](arquitetura.md) | Processos do Electron, estrutura de pastas, como adicionar IPC |
 | [dependencias.md](dependencias.md) | Ferramentas e bibliotecas: para que servem, como são instaladas, armadilhas |
 | [decisoes/](decisoes/) | ADRs: decisões técnicas e o motivo de cada uma |
-| [propostas/](propostas/) | Levantamentos de features futuras ainda não decididas (ex.: [exportar para CD](propostas/cd-player.md)) |
+| [propostas/](propostas/) | Levantamentos de features futuras (ex.: [exportar para CD](propostas/cd-player.md), já decidida na ADR 0004) |
 | [modulos/](modulos/) | Um arquivo por módulo, com fluxo e dependências |
 
 ## Como a documentação é organizada

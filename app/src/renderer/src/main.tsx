@@ -7,6 +7,7 @@ import { bindConsoleEvents } from './store/console'
 import { bindSettingsEvents } from './store/settings'
 import { bindDepsEvents } from './store/deps'
 import { bindPlaylistEvents } from './store/playlist'
+import { bindCdEvents } from './store/cdexport'
 import { startSession } from './store/session'
 import './styles.css'
 
@@ -17,6 +18,7 @@ bindConsoleEvents()
 bindSettingsEvents()
 bindDepsEvents()
 bindPlaylistEvents()
+bindCdEvents()
 // reabre de onde parou: última playlist, ordenação, filtros, seleção (store/session.ts)
 startSession()
 

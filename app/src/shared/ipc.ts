@@ -40,6 +40,12 @@ export const IpcChannels = {
   cookiesTest: 'cookies:test',
   m3uWrite: 'm3u:write',
   folderInfo: 'library:folder-info',
+  cdScanFolder: 'cd:scan-folder',
+  cdResolvePlaylist: 'cd:resolve-playlist',
+  cdStart: 'cd:start',
+  cdCancel: 'cd:cancel',
+  cdState: 'cd:state',
+  shellOpenPath: 'shell:open-path',
   // eventos main → renderer
   depsProgress: 'deps:progress',
   playlistEvent: 'playlist:event',
@@ -47,7 +53,8 @@ export const IpcChannels = {
   errorsEvent: 'errors:event',
   consoleEvent: 'console:event',
   settingsChanged: 'settings:changed',
-  clipboardUrl: 'clipboard:url'
+  clipboardUrl: 'clipboard:url',
+  cdEvent: 'cd:event'
 } as const
 
 // ---------- app ----------
@@ -408,6 +415,98 @@ export interface M3uResult {
   missing: number
 }
 
+// ---------- exportar para CD / MP3 (F7) ----------
+
+/** Faixa que pode ir para o CD: um arquivo de áudio já baixado (da playlist ou de uma pasta lida). */
+export interface CdSourceTrack {
+  /** Identidade estável: rowId da playlist ou caminho do arquivo (pasta). */
+  key: string
+  filePath: string
+  title: string
+  artist: string | null
+  /** Duração lida do arquivo (ffprobe). */
+  durationSec: number | null
+  /** O arquivo tem capa embutida. */
+  hasCover: boolean
+  sizeBytes: number
+  origin: 'playlist' | 'folder'
+}
+
+export interface CdScanResult {
+  tracks: CdSourceTrack[]
+  /** Arquivos de áudio que o ffprobe não conseguiu ler (corrompidos/incompletos). */
+  unreadable: string[]
+}
+
+/** Item da playlist para localizar o arquivo baixado. */
+export interface CdPlaylistItem {
+  key: string
+  videoId: string
+  title: string
+  channel: string | null
+  duration: number | null
+}
+
+export type CdMp3Media = 'cd700' | 'cd650' | 'dvd'
+export type CdAudioMedia = 'cd80' | 'cd74'
+
+export interface CdExportOptions {
+  /** Gerar CD de MP3 (320 kbps CBR). */
+  mp3: boolean
+  /** Gerar CD de áudio (WAV + .cue). */
+  audio: boolean
+  mp3Media: CdMp3Media
+  audioMedia: CdAudioMedia
+  /** O aparelho mostra nomes: grava tags (título/artista/álbum) e CD-Text. */
+  showNames: boolean
+  /** Capa no MP3: pequena (≤ 500 px) ou sem capa. */
+  cover: 'small' | 'none'
+  /** Volume uniforme (loudnorm em duas passagens). */
+  normalize: boolean
+}
+
+export interface CdExportRequest {
+  /** Pasta onde a pasta do export é criada. */
+  baseDir: string
+  /** Nome do export (pasta e álbum "<nome> CD1"). */
+  name: string
+  options: CdExportOptions
+  tracks: CdSourceTrack[]
+  /** Divisão em discos (chaves por disco), calculada pelo planejador. */
+  plans: { mp3: string[][] | null; audio: string[][] | null }
+}
+
+export type CdItemStatus = 'queued' | 'running' | 'done' | 'error' | 'canceled'
+
+/** Um arquivo de saída (um MP3 ou um WAV). */
+export interface CdExportItem {
+  id: string
+  trackKey: string
+  kind: 'mp3' | 'wav'
+  disc: number
+  trackNo: number
+  title: string
+  outPath: string
+  status: CdItemStatus
+  /** 0–100 */
+  percent: number
+  error: string | null
+}
+
+export interface CdExportState {
+  running: boolean
+  /** Pasta do export (criada ao iniciar). */
+  outDir: string | null
+  items: CdExportItem[]
+  /** .cue gerados (CD de áudio). */
+  cueFiles: string[]
+  canceled: boolean
+  startedAt: number | null
+  finishedAt: number | null
+}
+
+export type CdEvent = { type: 'state'; state: CdExportState } | { type: 'items'; items: CdExportItem[] }
+
 // ---------- API exposta pelo preload em `window.api` ----------
 
 export interface RendererApi {
@@ -436,6 +535,8 @@ export interface RendererApi {
     openLogs(): Promise<void>
     /** Abre um link do YouTube no navegador padrão (só youtube.com / youtu.be). */
     openExternal(url: string): Promise<void>
+    /** Abre uma pasta no Explorador (só pastas existentes). */
+    openPath(path: string): Promise<void>
   }
   queue: {
     /** Snapshot inicial (jobs + estado). Depois, tudo chega por `onEvent`. */
@@ -483,6 +584,17 @@ export interface RendererApi {
     folderInfo(outputDir: string, videoIds: string[]): Promise<FolderInfo>
     /** Gera/sobrescreve <pasta>/<playlist>.m3u8 com as faixas encontradas, na ordem dada. */
     writeM3u(req: M3uRequest): Promise<M3uResult>
+  }
+  cd: {
+    /** Lê os arquivos de áudio de uma pasta (independente da playlist). */
+    scanFolder(dir: string, recursive: boolean): Promise<CdScanResult>
+    /** Localiza os arquivos já baixados das faixas da playlist (na pasta de destino). */
+    resolvePlaylist(outputDir: string, items: CdPlaylistItem[]): Promise<CdScanResult>
+    /** Inicia a conversão/exportação. Retorna a pasta criada. */
+    start(req: CdExportRequest): Promise<{ outDir: string }>
+    cancel(): Promise<void>
+    state(): Promise<CdExportState>
+    onEvent(cb: (e: CdEvent) => void): () => void
   }
   clipboard: {
     /** Link do YouTube copiado (quando o monitor está ligado). */

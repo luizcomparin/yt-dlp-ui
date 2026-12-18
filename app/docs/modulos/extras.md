@@ -16,7 +16,7 @@
 - **Botão "M3U"** (barra inferior da playlist): gera ou sobrescreve `<pasta>/<título da playlist>.m3u8` **na ordem exibida** (a ordenação escolhida, sem os filtros de texto).
 - **Automático:** quando a fila esvazia, se `autoM3u` estiver ligado (padrão) e houver uma playlist carregada, o M3U é gerado do mesmo jeito.
 
-**Como cada arquivo é encontrado** (`writeM3u`):
+**Como cada arquivo é encontrado** (`resolveFiles`, também usado pela [exportação para CD](cdexport.md)):
 1. registro em `downloads` para essa pasta, se o arquivo ainda existir;
 2. senão, um arquivo de áudio da pasta cujo nome corresponda ao título (downloads antigos ou feitos fora do app).
 
