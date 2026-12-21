@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { AudioFormat, Availability, PlaylistInfo, ReplacedFrom, Track } from '@shared/ipc'
 import type { EnrichedInfo, FlatEntry } from '../ytdlp/info'
 import { thumbnailFor, watchUrl } from '../ytdlp/info'
+import { markOriginal } from '@shared/tracks'
 import { transaction } from './index'
 
 // Repositório de playlists e vídeos. Recebe o DatabaseSync para ser testável com ':memory:'.
@@ -35,6 +36,8 @@ const parseJson = <T>(s: string | null, fallback: T): T => {
  * `row` é o vídeo substituto e `replacedFrom` traz os dados do original.
  */
 export function rowToTrack(row: VideoRow, index: number, rowId: string = row.id, replacedFrom: ReplacedFrom | null = null): Track {
+  const best = parseJson<AudioFormat | null>(row.best_format_json, null)
+  const bestFormat = best && { ...best, original: true }
   return {
     rowId,
     videoId: row.id,
@@ -49,8 +52,9 @@ export function rowToTrack(row: VideoRow, index: number, rowId: string = row.id,
     availabilityReason: row.availability_reason,
     sizeBytes: row.size_bytes,
     sizeIsEstimate: row.size_is_estimate === 1,
-    bestFormat: parseJson<AudioFormat | null>(row.best_format_json, null),
-    formats: parseJson<AudioFormat[]>(row.formats_json, []),
+    bestFormat,
+    // `markOriginal` também normaliza formatos salvos antes do campo `original` existir
+    formats: markOriginal(parseJson<AudioFormat[]>(row.formats_json, []), bestFormat?.language ?? null),
     enrichedAt: row.enriched_at,
     replacedFrom
   }

@@ -180,8 +180,60 @@ export function formatSelector(pref: AudioPreference): string {
   }
 }
 
+const ORIGINAL_RE = /\boriginal\b/i
+
+/**
+ * Marca quais formatos são do áudio original. O yt-dlp põe "original" no `format_note` da
+ * faixa original quando o vídeo tem várias faixas de áudio (dublagem automática do YouTube).
+ * Sem essa marca, vale o idioma do `bestaudio`; sem idioma, tudo é original (vídeo comum).
+ * Também normaliza formatos salvos antes do campo `original` existir.
+ */
+export function markOriginal<T extends { note: string | null; language: string | null }>(
+  formats: T[],
+  bestLanguage: string | null
+): (T & { original: boolean })[] {
+  const marked = formats.some((f) => ORIGINAL_RE.test(f.note ?? ''))
+  return formats.map((f) => ({
+    ...f,
+    original: marked ? ORIGINAL_RE.test(f.note ?? '') : !bestLanguage || !f.language || f.language === bestLanguage
+  }))
+}
+
+/** Nome do idioma de uma faixa dublada: o começo do `note` ("Portuguese (BR), low"), ou o código. */
+export function audioLanguageName(f: AudioFormat): string {
+  const name = f.note?.split(',')[0]?.trim()
+  return f.language ? name || f.language : '?'
+}
+
+export interface FormatGroups {
+  original: AudioFormat[]
+  /** Faixas dubladas, agrupadas por idioma e ordenadas pelo nome. */
+  dubbed: { language: string; formats: AudioFormat[] }[]
+}
+
+/** Separa os formatos do select: originais primeiro, dublagens por idioma. */
+export function groupFormats(formats: AudioFormat[]): FormatGroups {
+  const original: AudioFormat[] = []
+  const byLang = new Map<string, AudioFormat[]>()
+  for (const f of formats) {
+    if (f.original) {
+      original.push(f)
+      continue
+    }
+    const lang = audioLanguageName(f)
+    const list = byLang.get(lang)
+    if (list) list.push(f)
+    else byLang.set(lang, [f])
+  }
+  const dubbed = [...byLang.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([language, fs]) => ({ language, formats: fs }))
+  return { original, dubbed }
+}
+
+/** Melhor formato pela bitrate, ignorando DRC e faixas dubladas. */
 const bestBy = (formats: AudioFormat[], pred: (f: AudioFormat) => boolean): AudioFormat | null =>
-  formats.filter((f) => pred(f) && !f.drc).sort((a, b) => (b.abr ?? 0) - (a.abr ?? 0))[0] ?? null
+  formats.filter((f) => pred(f) && !f.drc && f.original).sort((a, b) => (b.abr ?? 0) - (a.abr ?? 0))[0] ?? null
 
 /**
  * Formato que será baixado para a faixa (para mostrar tamanho/codec antes do download).
