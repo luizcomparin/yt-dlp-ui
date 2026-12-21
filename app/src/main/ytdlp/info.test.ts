@@ -80,6 +80,28 @@ describe('parseEnrichInfo', () => {
     expect(parseEnrichInfo(real)!.formats.every((f) => f.original)).toBe(true)
   })
 
+  it('lê formatos de vídeo: só https e sem áudio embutido; qualidade pelo format_note', () => {
+    // recorte real (RsQTY9VLGPs, yt-dlp 2026.12): HLS duplica as resoluções; o 18 traz áudio de dublagem
+    const r = parseEnrichInfo({
+      id: 'v', duration: 100, format_id: '251', ext: 'webm', acodec: 'opus', abr: 137,
+      formats: [
+        { format_id: 'sb0', ext: 'mhtml', vcodec: 'none', acodec: 'none', protocol: 'mhtml' },
+        { format_id: '270', ext: 'mp4', vcodec: 'avc1.640028', acodec: 'none', protocol: 'm3u8_native', width: 1920, height: 1080, tbr: 4684 },
+        { format_id: '137', ext: 'mp4', vcodec: 'avc1.640028', acodec: 'none', protocol: 'https', width: 1920, height: 1080, fps: 30, vbr: 4308.9, filesize: 423690949, format_note: '1080p', dynamic_range: 'SDR' },
+        { format_id: '18', ext: 'mp4', vcodec: 'avc1.42001E', acodec: 'mp4a.40.2', protocol: 'https', width: 640, height: 360, language: 'ar' },
+        { format_id: '399', ext: 'mp4', vcodec: 'av01.0.08M.08', acodec: 'none', protocol: 'https', width: 1920, height: 800, fps: 30, tbr: 1475, format_note: '1080p' },
+        { format_id: '160', ext: 'mp4', vcodec: 'avc1.4D400C', acodec: 'none', protocol: 'https', width: 1080, height: 1920, tbr: 100 }
+      ]
+    })!
+    expect(r.videoFormats.map((f) => f.formatId)).toEqual(['137', '399', '160'])
+    expect(r.videoFormats[0]).toMatchObject({ quality: 1080, fps: 30, filesize: 423690949, filesizeIsEstimate: false, dynamicRange: 'SDR' })
+    // letterbox: o note diz 1080p mesmo com 800 de altura
+    expect(r.videoFormats[1]).toMatchObject({ quality: 1080, filesize: Math.round((1475 * 1000 * 100) / 8), filesizeIsEstimate: true })
+    // sem note: lado menor do quadro (vertical 1080x1920 → 1080)
+    expect(r.videoFormats[2].quality).toBe(1080)
+    expect(r.formats).toEqual([]) // nenhum desses é só áudio
+  })
+
   it('estima tamanho por bitrate × duração quando falta filesize', () => {
     const r = parseEnrichInfo({ id: 'x', duration: 100, format_id: '251', ext: 'webm', acodec: 'opus', abr: 128 })!
     expect(r.sizeBytes).toBe(1600000)

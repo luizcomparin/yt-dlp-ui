@@ -12,7 +12,7 @@ const F251DRC = fmt('251-drc', 'webm', 'opus', 150, { drc: true })
 const track = (index: number, over: Partial<Track> = {}): Track => ({
   rowId: `id${index}`, videoId: `id${index}`, url: '', index, title: `Faixa ${index}`, channel: 'canal', duration: 100 + index, thumbnail: '',
   uploadDate: null, availability: 'available', availabilityReason: null, sizeBytes: null, sizeIsEstimate: false,
-  bestFormat: F251, formats: [F140, F251DRC, F251], enrichedAt: 1, replacedFrom: null, ...over
+  bestFormat: F251, formats: [F140, F251DRC, F251], videoFormats: [], enrichedAt: 1, replacedFrom: null, ...over
 })
 
 const ids = (ts: Track[]): number[] => ts.map((t) => t.index)

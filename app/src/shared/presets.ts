@@ -6,7 +6,7 @@ export function presetValuesFrom(s: Settings): PresetValues {
 }
 
 /** Valores para chaves que presets antigos (salvos antes de a chave existir) não têm. */
-const PRESET_FALLBACK: Partial<PresetValues> = { numberMode: 'batch' }
+const PRESET_FALLBACK: Partial<PresetValues> = { numberMode: 'batch', mediaType: 'audio', videoQuality: '1080', videoContainer: 'mp4' }
 
 /** Valores completos de um preset (completa chaves ausentes em presets antigos). */
 export const presetValuesOf = (p: Preset): PresetValues => ({ ...PRESET_FALLBACK, ...p.values }) as PresetValues

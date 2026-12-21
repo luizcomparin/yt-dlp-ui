@@ -118,13 +118,15 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
     lib().setPlaylistItems((playlist as PlaylistInfo).id, order)
     send({ loadId, type: 'listed', videoIds: order })
 
-    // 3. enriquecimento: só o que falta (ou tudo, com refresh)
+    // 3. enriquecimento: só o que falta (ou tudo, com refresh). Baixando vídeo, também os do cache
+    //    antigo, enriquecidos antes de o app guardar os formatos de vídeo.
+    const wantsVideo = getSettings().mediaType === 'video'
     const tracks = lib().getPlaylistTracks((playlist as PlaylistInfo).id)
     const indexOf = new Map(tracks.map((t) => [t.rowId, t.index]))
     const todo = tracks
       .filter((t) => t.availability !== 'private' && t.availability !== 'deleted')
       .filter((t) => !t.replacedFrom) // substituídas: o substituto já foi validado; o original não interessa
-      .filter((t) => opts.refresh || t.enrichedAt == null)
+      .filter((t) => opts.refresh || t.enrichedAt == null || (wantsVideo && t.videoFormats == null && t.availability === 'available'))
       .map((t) => t.rowId)
     if (todo.length === 0) {
       send({ loadId, type: 'enriched' })

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { AudioFormat, Availability, PlaylistInfo, ReplacedFrom, Track } from '@shared/ipc'
+import type { AudioFormat, Availability, PlaylistInfo, ReplacedFrom, Track, VideoFormat } from '@shared/ipc'
 import type { EnrichedInfo, FlatEntry } from '../ytdlp/info'
 import { thumbnailFor, watchUrl } from '../ytdlp/info'
 import { markOriginal } from '@shared/tracks'
@@ -19,6 +19,7 @@ interface VideoRow {
   size_is_estimate: number
   best_format_json: string | null
   formats_json: string | null
+  video_formats_json?: string | null
   enriched_at: number | null
 }
 
@@ -55,6 +56,8 @@ export function rowToTrack(row: VideoRow, index: number, rowId: string = row.id,
     bestFormat,
     // `markOriginal` também normaliza formatos salvos antes do campo `original` existir
     formats: markOriginal(parseJson<AudioFormat[]>(row.formats_json, []), bestFormat?.language ?? null),
+    // null = enriquecido antes de o app guardar vídeo
+    videoFormats: parseJson<VideoFormat[] | null>(row.video_formats_json ?? null, null),
     enrichedAt: row.enriched_at,
     replacedFrom
   }
@@ -103,6 +106,7 @@ export function createLibrary(db: DatabaseSync) {
       UPDATE videos SET upload_date = :upload_date, timestamp = :timestamp, duration = COALESCE(:duration, duration),
         availability = :availability, availability_reason = :reason, size_bytes = :size_bytes,
         size_is_estimate = :size_is_estimate, best_format_json = :best, formats_json = :formats,
+        video_formats_json = :video_formats,
         enriched_at = :now, updated_at = :now
       WHERE id = :id`),
     markUnavailable: db.prepare(`
@@ -162,7 +166,7 @@ export function createLibrary(db: DatabaseSync) {
         availability: info.availability, reason: info.availabilityReason, size_bytes: info.sizeBytes,
         size_is_estimate: info.sizeIsEstimate ? 1 : 0,
         best: info.bestFormat ? JSON.stringify(info.bestFormat) : null,
-        formats: JSON.stringify(info.formats), now: Date.now()
+        formats: JSON.stringify(info.formats), video_formats: JSON.stringify(info.videoFormats), now: Date.now()
       })
     },
 
