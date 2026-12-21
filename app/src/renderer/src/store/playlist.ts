@@ -3,7 +3,7 @@ import type { MediaKind, PlaylistEvent, PlaylistInfo, Track } from '@shared/ipc'
 import { choiceKind, mediaKey } from '@shared/media'
 import { CUSTOM_SORT_ID, isUnavailable, moveToPosition, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
 import { nameKey } from '@shared/duplicates'
-import { rebuildOrder, reindex, summarize, withoutRows, type Source } from '@renderer/lib/sources'
+import { dropRows, rebuildOrder, reindex, summarize, withoutRows, type Source } from '@renderer/lib/sources'
 import { savedCustomOrder, savedSelection } from './session'
 import { mediaDefaultsOf, useSettings } from './settings'
 
@@ -60,6 +60,11 @@ interface PlaylistState {
    * aplicada à seleção ("rule:video:720"…). Ver shared/media.ts.
    */
   formatOverride: Record<string, string>
+  /**
+   * Faixas excluídas da lista pelo usuário (rowId → url do link de onde vieram). Recarregar o link
+   * não as traz de volta; ficam lembradas por link na sessão. Arquivos e fila não mudam.
+   */
+  removed: Record<string, string>
   lastClicked: string | null
   /** Já baixados na pasta de destino atual (download archives, R9), por `mediaKey` (áudio: id; vídeo: "video:" + id). */
   archived: Record<string, true>
@@ -85,6 +90,10 @@ interface PlaylistState {
   removeSource(url: string): Promise<void>
   /** Esvazia a lista. */
   clear(): Promise<void>
+  /** Exclui faixas da lista (arquivos baixados e fila não mudam). */
+  removeTracks(rowIds: string[]): void
+  /** Traz de volta as faixas excluídas (recarrega os links delas do cache, sem consultar o YouTube). */
+  restoreRemoved(): void
   applyEvent(e: PlaylistEvent): void
 
   setSort(id: string): void
@@ -186,6 +195,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
             ...withSources([...s.sources, { url, playlist: null }]),
             selected: { ...saved?.selected, ...s.selected },
             formatOverride: { ...saved?.formatOverride, ...s.formatOverride },
+            removed: { ...Object.fromEntries((saved?.removed ?? []).map((id) => [id, url])), ...s.removed },
             // lista vazia: a ordem manual salva deste link (sem ela, "Personalizada" volta para a ordem da playlist)
             ...(first && !quiet
               ? (() => {
@@ -232,6 +242,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
   availabilityFilter: 'all',
   selected: {},
   formatOverride: {},
+  removed: {},
   lastClicked: null,
   archived: {},
   fileKeys: {},
@@ -293,18 +304,12 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     if (get().loadingUrl === url) await stopCurrent()
     set((s) => {
       const gone = new Set(s.order.filter((id) => s.rowSource[id] === url))
-      const order = s.order.filter((id) => !gone.has(id))
-      const tracks = withoutRows(s.tracks, gone)
-      reindex(tracks, order)
       return {
         ...withSources(s.sources.filter((x) => x.url !== url)),
         pending: s.pending.filter((p) => p.url !== url),
-        order,
-        tracks,
-        rowSource: withoutRows(s.rowSource, gone),
-        selected: withoutRows(s.selected, gone),
-        formatOverride: withoutRows(s.formatOverride, gone),
-        customOrder: s.customOrder?.filter((id) => !gone.has(id)) ?? null
+        ...dropRows(s, gone),
+        // as excluídas desse link continuam salvas na sessão dele (voltam a valer se o link for adicionado de novo)
+        removed: Object.fromEntries(Object.entries(s.removed).filter(([, u]) => u !== url))
       }
     })
     if (!get().loadingUrl) finish(get().sources.length ? {} : { status: 'idle', error: null, warnings: [], details: [] })
@@ -315,10 +320,43 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     if (get().loadingUrl) await stopCurrent()
     set((s) => ({
       ...withSources([]),
-      rowSource: {}, tracks: {}, order: [], selected: {}, formatOverride: {}, customOrder: null, lastClicked: null,
+      rowSource: {}, tracks: {}, order: [], selected: {}, formatOverride: {}, removed: {}, customOrder: null, lastClicked: null,
       status: 'idle', enrich: null, warnings: [], details: [], error: null, filterText: '',
       ...(s.sortId === CUSTOM_SORT_ID ? { sortId: SORT_PRESETS[0].id } : {})
     }))
+  },
+
+  removeTracks: (rowIds) =>
+    set((s) => {
+      const gone = new Set(rowIds.filter((id) => s.rowSource[id]))
+      if (!gone.size) return {}
+      const removed = { ...s.removed }
+      for (const id of gone) removed[id] = s.rowSource[id]
+      return {
+        ...dropRows(s, gone),
+        removed,
+        lastClicked: s.lastClicked && gone.has(s.lastClicked) ? null : s.lastClicked,
+        replacing: s.replacing && gone.has(s.replacing) ? null : s.replacing
+      }
+    }),
+
+  restoreRemoved: () => {
+    const s = get()
+    const urls = [...new Set(Object.values(s.removed))].filter((url) => s.sources.some((x) => x.url === url))
+    set({ removed: {} })
+    // recarregar do cache traz as faixas de volta, na posição delas na playlist
+    // (o link que está carregando agora também entra na espera: o carregamento atual já filtrou as excluídas)
+    const loads = urls
+      .filter((url) => !s.pending.some((p) => p.url === url))
+      .map((url) => ({ url, refresh: false, quiet: true, cacheOnly: true }))
+    if (!loads.length) return
+    if (s.loadingUrl) {
+      set({ pending: [...s.pending, ...loads] })
+      return
+    }
+    const [first, ...rest] = loads
+    set({ pending: [...s.pending, ...rest] })
+    void start(first)
   },
 
   applyEvent: (e) => {
@@ -348,6 +386,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
           const rowSource = { ...s.rowSource }
           for (const t of e.tracks) {
             // linhas são identificadas por rowId (vídeo original); videoId pode ser o substituto
+            if (s.removed[t.rowId]) continue // excluída pelo usuário: recarregar não traz de volta
             const prev = tracks[t.rowId]
             if (prev && rowSource[t.rowId] !== src) continue // já veio de outra fonte da lista: fica lá
             if (!prev) {

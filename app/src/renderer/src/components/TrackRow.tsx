@@ -69,8 +69,11 @@ export const COLS = {
   duration: 'w-14',
   format: 'w-28',
   size: 'w-16',
-  action: 'w-7'
+  action: 'w-14'
 }
+
+/** Checkbox de seleção da tabela (maior que o nativo, para acertar o clique). */
+export const CHECKBOX = 'size-[18px] cursor-pointer align-middle disabled:cursor-default'
 
 interface Props {
   /** Identidade da linha (vídeo original). */
@@ -197,6 +200,7 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
   const override = usePlaylist((s) => s.formatOverride[rowId])
   const setReplacing = usePlaylist((s) => s.setReplacing)
   const toggle = usePlaylist((s) => s.toggle)
+  const removeTracks = usePlaylist((s) => s.removeTracks)
   const setFormatOverride = usePlaylist((s) => s.setFormatOverride)
   const defaults = useMediaDefaults()
   const numberMode = useSettings((s) => s.settings?.numberMode ?? 'batch')
@@ -222,9 +226,10 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
     <div
       className={`group flex h-full items-center gap-3 border-b border-white/6 px-4 text-xs hover:bg-white/2 ${checked ? 'bg-blue-500/4' : ''}`}
     >
-      <span className={`${COLS.check} ${dim}`}>
+      <span className={`${COLS.check} flex items-center ${dim}`}>
         <input
           type="checkbox"
+          className={CHECKBOX}
           checked={checked}
           disabled={blocked}
           onChange={() => {}}
@@ -298,15 +303,23 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
       <span className={`${COLS.size} shrink-0 text-right text-white/70 tabular-nums ${dim}`}>
         {size != null ? `${sizeEstimate ? '~' : ''}${formatBytes(size)}` : '—'}
       </span>
-      <span className={`${COLS.action} shrink-0 text-right ${dim}`}>
+      <span className={`${COLS.action} flex shrink-0 items-center justify-end gap-0.5`}>
         <button
-          className="rounded-md p-1 text-white/40 opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus:opacity-100 disabled:opacity-0"
+          className={`rounded-md p-1 text-white/40 opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus:opacity-100 disabled:opacity-0 ${dim}`}
           disabled={blocked}
           onClick={download}
           title="Adicionar só esta faixa à fila"
           aria-label={`Baixar ${t.title}`}
         >
           <Icon name="download" />
+        </button>
+        <button
+          className="rounded-md p-1 text-white/40 opacity-0 group-hover:opacity-100 hover:bg-rose-500/15 hover:text-rose-300 focus:opacity-100"
+          onClick={() => removeTracks([rowId])}
+          title="Excluir da lista (o arquivo baixado e a fila não mudam; dá para restaurar no cabeçalho)"
+          aria-label={`Excluir ${t.title} da lista`}
+        >
+          <Icon name="trash" />
         </button>
       </span>
     </div>

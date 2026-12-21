@@ -51,6 +51,34 @@ export function reindex(tracks: Record<string, Track>, order: string[]): void {
   })
 }
 
+/** O que a lista guarda por linha (rowId). */
+export interface RowState {
+  order: string[]
+  tracks: Record<string, Track>
+  rowSource: Record<string, string>
+  selected: Record<string, boolean>
+  formatOverride: Record<string, string>
+  customOrder: string[] | null
+}
+
+/**
+ * Tira linhas da lista (link removido ou faixas excluídas): da ordem, dos mapas por rowId e da ordem
+ * manual, e reindexa as que ficam. Devolve cópias.
+ */
+export function dropRows(s: RowState, gone: ReadonlySet<string>): RowState {
+  const order = s.order.filter((id) => !gone.has(id))
+  const tracks = withoutRows(s.tracks, gone)
+  reindex(tracks, order)
+  return {
+    order,
+    tracks,
+    rowSource: withoutRows(s.rowSource, gone),
+    selected: withoutRows(s.selected, gone),
+    formatOverride: withoutRows(s.formatOverride, gone),
+    customOrder: s.customOrder?.filter((id) => !gone.has(id)) ?? null
+  }
+}
+
 /** Remove as faixas de uma fonte (e o que é só delas) dos mapas por rowId; devolve cópias. */
 export function withoutRows<T>(map: Record<string, T>, ids: ReadonlySet<string>): Record<string, T> {
   const out: Record<string, T> = {}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlaylistInfo, Track } from '@shared/ipc'
-import { rebuildOrder, reindex, summarize, withoutRows, type Source } from './sources'
+import { dropRows, rebuildOrder, reindex, summarize, withoutRows, type Source } from './sources'
 
 const pl = (id: string, title: string, count: number): PlaylistInfo => ({ id, url: `u-${id}`, title, channel: 'c', count, isSingleVideo: false })
 const track = (id: string, index: number): Track => ({ rowId: id, videoId: id, index } as Track)
@@ -43,5 +43,30 @@ describe('reindex / withoutRows', () => {
 
   it('remove só as chaves pedidas', () => {
     expect(withoutRows({ a: 1, b: 2, c: 3 }, new Set(['b']))).toEqual({ a: 1, c: 3 })
+  })
+})
+
+describe('dropRows', () => {
+  it('tira as linhas de tudo e reindexa as que ficam', () => {
+    const s = {
+      order: ['a', 'b', 'c'],
+      tracks: { a: track('a', 1), b: track('b', 2), c: track('c', 3) },
+      rowSource: { a: 'u', b: 'u', c: 'v' },
+      selected: { a: true, b: false, c: true },
+      formatOverride: { b: '140' },
+      customOrder: ['c', 'b', 'a']
+    }
+    const out = dropRows(s, new Set(['b']))
+    expect(out.order).toEqual(['a', 'c'])
+    expect(Object.keys(out.tracks)).toEqual(['a', 'c'])
+    expect(out.tracks.c.index).toBe(2)
+    expect(out.rowSource).toEqual({ a: 'u', c: 'v' })
+    expect(out.selected).toEqual({ a: true, c: true })
+    expect(out.formatOverride).toEqual({})
+    expect(out.customOrder).toEqual(['c', 'a'])
+    expect(s.tracks.c.index).toBe(3) // não muta a entrada
+  })
+  it('sem ordem manual continua null', () => {
+    expect(dropRows({ order: [], tracks: {}, rowSource: {}, selected: {}, formatOverride: {}, customOrder: null }, new Set(['x'])).customOrder).toBeNull()
   })
 })

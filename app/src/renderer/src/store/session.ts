@@ -4,7 +4,7 @@ import { usePlaylist } from './playlist'
 // Sessão da interface: reabrir o app "de onde parou".
 // Guardado no localStorage da janela (estado só de UI; os dados de verdade estão no SQLite):
 //  - ui.session           → links da lista, ordenação, filtro "Exibir", busca
-//  - ui.sel:<url>         → seleção e formatos escolhidos daquela playlist
+//  - ui.sel:<url>         → seleção, formatos escolhidos e faixas excluídas daquela playlist
 //  - ui.scroll:<url>      → posição de rolagem da tabela (url do 1º link da lista)
 //  - ui.order:<urls>      → ordem "Personalizada" (rowIds) da lista (links separados por \n; um link = a própria url)
 
@@ -28,6 +28,8 @@ interface SavedSelection {
   on: string[]
   off: string[]
   formatOverride: Record<string, string>
+  /** rowIds excluídos da lista pelo usuário. */
+  removed?: string[]
 }
 
 function read<T>(key: string): T | null {
@@ -55,14 +57,17 @@ export function readNumber(key: string): number | null {
 export const writeNumber = (key: string, n: number): void => write(key, n)
 
 /** Seleção salva de uma playlist (usada pelo `load` antes das faixas chegarem). */
-export function savedSelection(url: string): { selected: Record<string, boolean>; formatOverride: Record<string, string> } | null {
+export function savedSelection(url: string): { selected: Record<string, boolean>; formatOverride: Record<string, string>; removed: string[] } | null {
   const s = read<SavedSelection>(selKey(url))
   if (!s) return null
   const selected: Record<string, boolean> = {}
   for (const id of s.on ?? []) selected[id] = true
   for (const id of s.off ?? []) selected[id] = false
-  return { selected, formatOverride: s.formatOverride ?? {} }
+  return { selected, formatOverride: s.formatOverride ?? {}, removed: s.removed ?? [] }
 }
+
+/** A sessão salva do link tem faixas excluídas (para gravar a lista vazia depois de "restaurar"). */
+const savedHasRemoved = (url: string): boolean => (read<SavedSelection>(selKey(url))?.removed?.length ?? 0) > 0
 
 /** Ordem "Personalizada" salva de uma playlist, ou null. */
 export function savedCustomOrder(url: string): string[] | null {
@@ -113,6 +118,7 @@ export function startSession(): void {
       st.filterText !== prev.filterText ||
       st.selected !== prev.selected ||
       st.formatOverride !== prev.formatOverride ||
+      st.removed !== prev.removed ||
       st.customOrder !== prev.customOrder
     if (!changed) return
     if (timer) clearTimeout(timer)
@@ -121,7 +127,7 @@ export function startSession(): void {
       const urls = listUrls(cur)
       write(SESSION_KEY, { urls, sortId: cur.sortId, availabilityFilter: cur.availabilityFilter, filterText: cur.filterText } satisfies Session)
       // só salva a seleção depois que a lista tem faixas (evita gravar vazio durante o carregamento)
-      if (!cur.order.length) return
+      if (!cur.order.length && !Object.keys(cur.removed).length) return
       // seleção e formatos ficam guardados por link (reabrir o link depois, sozinho ou com outros, recupera)
       for (const src of cur.sources) {
         const on: string[] = []
@@ -132,7 +138,9 @@ export function startSession(): void {
           if (id in cur.selected) (cur.selected[id] ? on : off).push(id)
           if (cur.formatOverride[id]) formatOverride[id] = cur.formatOverride[id]
         }
-        if (on.length || off.length) write(selKey(src.url), { on, off, formatOverride } satisfies SavedSelection)
+        const removed = Object.keys(cur.removed).filter((id) => cur.removed[id] === src.url)
+        // "restaurar" esvazia `removed`: grava mesmo sem seleção, para a lista vazia substituir a salva
+        if (on.length || off.length || removed.length || savedHasRemoved(src.url)) write(selKey(src.url), { on, off, formatOverride, removed } satisfies SavedSelection)
       }
       if (cur.customOrder) write(listOrderKey(urls), cur.customOrder)
     }, 500)

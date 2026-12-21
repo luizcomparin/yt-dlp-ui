@@ -61,7 +61,8 @@ export function PlaylistView() {
   const hasCustomOrder = usePlaylist((s) => !!s.customOrder)
   const filterText = usePlaylist((s) => s.filterText)
   const availabilityFilter = usePlaylist((s) => s.availabilityFilter)
-  const { refreshAll, cancel, clear, setSort, setFilterText, setAvailabilityFilter, setSelected, invertSelection } = usePlaylist.getState()
+  const removedCount = usePlaylist((s) => Object.keys(s.removed).length)
+  const { refreshAll, cancel, clear, restoreRemoved, setSort, setFilterText, setAvailabilityFilter, setSelected, invertSelection } = usePlaylist.getState()
 
   const archived = usePlaylist((s) => s.archived)
   const replacing = usePlaylist((s) => s.replacing)
@@ -252,6 +253,14 @@ export function PlaylistView() {
               {stats.sameName > 0 && <span className="text-amber-300/90">{stats.sameName} já na pasta</span>}
               {stats.unavailable > 0 && <span className="text-amber-400">{stats.unavailable} {stats.unavailable === 1 ? 'indisponível' : 'indisponíveis'}</span>}
               {stats.byFilter.replaced > 0 && <span className="text-blue-300">{stats.byFilter.replaced} substituídas</span>}
+              {removedCount > 0 && (
+                <span>
+                  {removedCount} {removedCount === 1 ? 'excluída' : 'excluídas'} ·{' '}
+                  <button className="text-blue-400 hover:underline" onClick={restoreRemoved} title="Traz de volta as faixas excluídas da lista">
+                    restaurar
+                  </button>
+                </span>
+              )}
               {(showSpinner || status === 'listing' || (enrich && status === 'enriching') || pendingCount > 0) && (
                 <span className="flex min-w-0 items-center gap-1.5 text-blue-300">
                   {showSpinner && <Spinner />}
