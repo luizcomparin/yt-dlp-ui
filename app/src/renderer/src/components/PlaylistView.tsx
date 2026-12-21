@@ -6,7 +6,9 @@ import { useSettings } from '@renderer/store/settings'
 import { useQueue } from '@renderer/store/queue'
 import { useErrorVideoIds, useOrderedTracks, useSelectionSummary, useVisibleTracks, writeCurrentM3u } from '@renderer/store/useVisibleTracks'
 import { formatBytes, formatDuration } from '@renderer/lib/format'
+import { useDelayed } from '@renderer/lib/useDelayed'
 import { TrackTable } from './TrackTable'
+import { Spinner } from './Spinner'
 import { ReplaceDialog } from './ReplaceDialog'
 
 const control = 'rounded border border-white/10 bg-[#1a1d23] px-2 py-1 text-xs outline-none focus:border-sky-500'
@@ -42,6 +44,9 @@ export function PlaylistView() {
   const warnings = usePlaylist((s) => s.warnings)
   const error = usePlaylist((s) => s.error)
   const details = usePlaylist((s) => s.details)
+  // indicadores só depois de ~300 ms: restaurar do cache é instantâneo e não deve piscar nada
+  const showSpinner = useDelayed(usePlaylist((s) => !!s.loadingUrl))
+  const showSkeleton = useDelayed(status === 'listing')
   const sources = usePlaylist((s) => s.sources)
   const loadingUrl = usePlaylist((s) => s.loadingUrl)
   const pendingCount = usePlaylist((s) => s.pending.length)
@@ -195,7 +200,9 @@ export function PlaylistView() {
             <div className="truncate text-sm font-semibold">
               {multi ? `${sources.length} links na lista` : (playlist?.title ?? (status === 'listing' ? 'Carregando…' : '—'))}
             </div>
-            <div className="text-xs text-white/40">
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-white/40">
+              {showSpinner && <Spinner />}
+              <span className="truncate">
               {!multi && playlist?.channel && `${playlist.channel} · `}
               {order.length} faixas
               {stats.downloaded > 0 && ` · ${stats.downloaded} já baixadas`}
@@ -205,6 +212,7 @@ export function PlaylistView() {
               {status === 'listing' && (multi && loadingSource?.playlist ? ` · listando ${loadingSource.playlist.title}…` : ' · listando…')}
               {enrich && status === 'enriching' && ` · buscando detalhes ${enrich.done}/${enrich.total}`}
               {pendingCount > 0 && ` · ${pendingCount} ${pendingCount === 1 ? 'link aguardando' : 'links aguardando'}`}
+              </span>
             </div>
           </div>
           {busy ? (
@@ -308,7 +316,7 @@ export function PlaylistView() {
         )}
       </div>
 
-      <TrackTable tracks={visible} positions={positions} total={ordered.length} numberLabels={numberLabels} />
+      <TrackTable tracks={visible} positions={positions} total={ordered.length} numberLabels={numberLabels} loading={showSkeleton} />
 
       {replacing && <ReplaceDialog rowId={replacing} onClose={() => setReplacing(null)} />}
 
