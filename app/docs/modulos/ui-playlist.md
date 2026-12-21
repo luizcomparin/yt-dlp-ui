@@ -41,12 +41,20 @@ Carregar um link **soma** as faixas dele à lista, em vez de trocar ([ADR 0006](
 | "parar" | Para o carregamento atual e descarta os que aguardavam |
 | "atualizar tudo" | Recarrega todos os links ignorando o cache, um por vez |
 | "limpar lista" | Esvazia a lista (arquivos baixados e fila não mudam) |
+| 🗑 de uma faixa | Exclui a faixa da lista. Ver [Excluir faixas](#excluir-faixas) |
 | ~~× de um link~~ | Removido da UI junto com os chips dos links (pedido do usuário, v0.5.0). A ação `removeSource` continua no store |
 
 - **Estado** (`store/playlist.ts`): `sources` (links na ordem), `rowSource` (rowId → link de origem), `loadingUrl`, `pending` (espera). `playlist` é um **resumo** para títulos: a própria playlist, ou "A + N outras" (`summarize`).
 - **`Track.index` no renderer = posição na lista toda.** A listagem final de um link (`listed`) remonta a ordem fonte por fonte (`rebuildOrder`) e reindexa (`reindex`). Por isso "Ordem da playlist" é a ordem dos links e, dentro de cada um, a da playlist.
 - **Playlist de origem:** a fila (`playlistId` do job), "substituir" e o "#" na fila usam `playlistIdOf(state, rowId)`.
 - **Eventos atrasados** de um carregamento parado/encerrado são ignorados (conjunto `dead` de loadIds).
+
+## Excluir faixas
+- **🗑 na linha** (aparece ao passar o mouse, ao lado do ↓): tira a faixa da lista. O arquivo baixado e a fila **não mudam**.
+- **Lembrada por link:** `removed` no store (rowId → link de origem), salvo em `ui.sel:<url>` (`removed`). Recarregar o link ("atualizar tudo", reabrir o app, carregar de novo) **não traz a faixa de volta**: o evento `tracks` ignora as excluídas.
+- **"N excluídas · restaurar"** no cabeçalho: esvazia `removed` e recarrega os links delas **só do cache** (sem consultar o YouTube); elas voltam na posição da playlist. Na ordem "Personalizada", voltam para o fim (como faixas novas).
+- **Excluir todas as faixas de um link** faz o link sair da lista no próximo carregamento (link sem faixas é retirado).
+- A remoção das linhas (`dropRows` em `lib/sources.ts`) é a mesma do "tirar link": ordem, seleção, formatos, ordem manual e reindexação.
 
 ## Ordenação (R4) — `SORT_PRESETS`
 | Opção | Chave |
@@ -103,6 +111,7 @@ Com **"Numerar arquivos na ordem escolhida"** ligado (configurações), o títul
 | "só não baixadas" | Seleciona as visíveis que não estão no archive |
 | Faixa que se revela indisponível no enriquecimento | É desmarcada |
 | Shift + clique | Aplica o mesmo valor ao intervalo, **na ordem visível** |
+| Tamanho do checkbox | 18 px (maior que o nativo, `CHECKBOX` em `TrackRow.tsx`), na linha e no cabeçalho |
 | Checkbox do cabeçalho, "Marcar: visíveis / nenhuma", "inverter" | Atuam só sobre as faixas visíveis (respeitam filtros e busca) |
 | Recarregar um link que já está na lista | Preserva a seleção e os formatos escolhidos |
 
@@ -140,7 +149,7 @@ A barra inferior mostra a contagem, a duração e o tamanho total das selecionad
 | Chave | Conteúdo | Restaurado quando |
 |---|---|---|
 | `ui.session` | Links da lista (`urls`, na ordem; o formato antigo `url` ainda é lido), ordenação, filtro "Exibir", busca | Na abertura do app: os links são recarregados sozinhos, um por vez, **só do cache** (sem consultar o YouTube). Para buscar faixas novas, Carregar o link de novo ou "atualizar tudo". Link sem cache é carregado pela rede |
-| `ui.sel:<url>` | Seleção (marcadas/desmarcadas explicitamente) e formatos escolhidos das faixas daquele link | Ao adicionar aquele link à lista. Faixas novas seguem a regra padrão |
+| `ui.sel:<url>` | Seleção (marcadas/desmarcadas explicitamente), formatos escolhidos e faixas excluídas daquele link | Ao adicionar aquele link à lista. Faixas novas seguem a regra padrão |
 | `ui.scroll:<url>` | Posição de rolagem da tabela (chave = 1º link da lista) | Uma vez, quando as faixas aparecem |
 | `ui.order:<urls>` | Ordem "Personalizada" (rowIds) da lista; chave = links separados por `\n` (com um link só, a própria url) | Na abertura do app, ou ao carregar um link com a lista vazia. Sem ordem salva, "Personalizada" volta para "Ordem da playlist" |
 
