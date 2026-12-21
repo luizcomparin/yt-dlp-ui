@@ -42,10 +42,18 @@ jobs:
       - run: npm test
       - run: npm run dist:release
 
+      # notas escritas à mão (app/docs/releases/<tag>.md), se houver; as automáticas do GitHub vêm depois
+      - name: Notas do release
+        shell: bash
+        run: |
+          f="docs/releases/$GITHUB_REF_NAME.md"
+          if [ -f "$f" ]; then cp "$f" "$RUNNER_TEMP/notes.md"; else : > "$RUNNER_TEMP/notes.md"; fi
+
       - name: Criar release
         uses: softprops/action-gh-release@v3
         with:
           name: yt-dlp UI ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/notes.md
           generate_release_notes: true
           files: |
             app/dist/yt-dlp-ui-setup.exe

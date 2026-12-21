@@ -12,7 +12,7 @@ Publicar o app para qualquer pessoa, **sem custo**: executáveis gerados pelo Gi
 1. Máquina `windows-latest`, Node da versão em `app/.nvmrc`.
 2. Confere se a tag é igual a `v` + `version` do `package.json`; se não for, falha.
 3. `npm ci` → `npm run typecheck` → `npm test` → `npm run dist:release` (instalador NSIS + portátil, `--publish never`).
-4. `softprops/action-gh-release` cria o release com notas automáticas e anexa `yt-dlp-ui-setup.exe` e `yt-dlp-ui-portable.exe`.
+4. `softprops/action-gh-release` cria o release e anexa `yt-dlp-ui-setup.exe` e `yt-dlp-ui-portable.exe`. As notas são o arquivo `app/docs/releases/<tag>.md` (escrito à mão, para quem usa o app), se existir, seguido das notas automáticas do GitHub (link do changelog).
 
 **CI** (`ci.yml`): typecheck e testes a cada push na `main` ou PR que mexa em `app/`.
 
@@ -27,7 +27,8 @@ Publicar o app para qualquer pessoa, **sem custo**: executáveis gerados pelo Gi
 ```bash
 cd app
 npm version 0.2.0 --no-git-tag-version   # package.json + package-lock.json
-git commit -am "v0.2.0"
+# opcional: notas do release em docs/releases/v0.2.0.md (o que mudou desde o último release, para quem usa o app)
+git add docs/releases && git commit -am "v0.2.0"
 git tag v0.2.0
 git push origin main v0.2.0
 ```

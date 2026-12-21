@@ -18,9 +18,10 @@
 ## Funcionalidades
 
 - Áudio na melhor qualidade (opus/m4a original, sem recodificar) ou no formato escolhido.
+- Vídeo em MP4 ou MKV, com qualidade máxima configurável; formato escolhido por faixa (vídeo, áudio original ou dublado) ou aplicado às selecionadas.
 - Capa embutida (com opção de recorte quadrado) e título do vídeo no nome do arquivo.
 - Lista a playlist com duração, tamanho e disponibilidade; ordena, filtra e seleciona faixas.
-- Fila com pausar/retomar, downloads paralelos e erros que não travam o resto (log exportável em CSV).
+- Fila com pausar/retomar, downloads paralelos e erros que não travam o resto (log exportável em CSV), separada por status.
 - Sincronizar playlist: baixa só as faixas novas.
 - CD / MP3: converte cópias das músicas baixadas (ou de qualquer pasta) para gravar CD de MP3 (320 kbps) ou CD de áudio (WAV + `.cue` com CD-Text), já divididas por disco, com volume uniforme opcional.
 - Extras: `.m3u`, monitor da área de transferência, aviso de duplicadas, notificações, cookies do navegador, console para comandos avançados.
