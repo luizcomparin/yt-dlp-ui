@@ -166,6 +166,26 @@ export function PlaylistView() {
   }
 
   /** Aplica a mesma regra de formato às selecionadas (todas, não só as visíveis); vazio volta ao padrão. */
+  /** A partir de quantas faixas "Excluir" pede confirmação (abaixo disso, "restaurar" no cabeçalho desfaz). */
+  const CONFIRM_REMOVE_FROM = 10
+
+  const removeSelected = (): void => {
+    const st = usePlaylist.getState()
+    const ids = Object.keys(st.selected).filter((id) => st.selected[id] && st.tracks[id])
+    if (!ids.length) return
+    const visibleSet = new Set(visibleIds)
+    const hidden = ids.filter((id) => !visibleSet.has(id)).length
+    if (
+      ids.length >= CONFIRM_REMOVE_FROM &&
+      !confirm(
+        `Excluir ${ids.length} faixas da lista?${hidden ? ` (${hidden} delas estão escondidas pelos filtros ou pela busca)` : ''}\n\nOs arquivos baixados e a fila não mudam, e dá para restaurar pelo cabeçalho da lista.`
+      )
+    )
+      return
+    st.removeTracks(ids)
+    setNotice(`${ids.length} ${ids.length === 1 ? 'faixa excluída' : 'faixas excluídas'} da lista. Para desfazer, use "restaurar" no cabeçalho.`)
+  }
+
   const applyFormat = (choice: string): void => {
     const st = usePlaylist.getState()
     const ids = Object.keys(st.selected).filter((id) => st.selected[id] && st.tracks[id])
@@ -381,6 +401,14 @@ export function PlaylistView() {
           </optgroup>
           <option value={RESET_CHOICE}>voltar ao padrão</option>
         </select>
+        <button
+          className={`${ui.ghost} hover:bg-rose-500/15 hover:text-rose-300`}
+          disabled={selection.count === 0}
+          onClick={removeSelected}
+          title="Exclui as selecionadas da lista (os arquivos baixados e a fila não mudam; dá para restaurar no cabeçalho)"
+        >
+          <Icon name="trash" /> Excluir
+        </button>
         <span className="flex-1" />
         <button className={ui.ghost} onClick={() => void makeM3u()} title="Gera/atualiza a playlist .m3u8 na pasta de destino, na ordem exibida">
           <Icon name="playlist" /> M3U
