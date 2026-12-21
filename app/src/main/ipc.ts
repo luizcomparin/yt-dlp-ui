@@ -22,6 +22,7 @@ import { clearErrors, listErrors } from './errors'
 import { killConsole, runConsole, testCookies } from './console'
 import { folderInfo, writeM3u } from './library'
 import { cancelExport, getCdState, resolvePlaylist, scanFolder, startExport } from './cdexport'
+import { checkForUpdate, openUpdate } from './update'
 import { logsDir } from './paths'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -36,6 +37,10 @@ export function registerIpcHandlers(): void {
     chrome: process.versions.chrome,
     platform: process.platform
   }))
+  ipcMain.handle(IpcChannels.updateCheck, () => checkForUpdate())
+  ipcMain.handle(IpcChannels.updateOpen, (_e, target: 'download' | 'page') =>
+    openUpdate(target === 'page' ? 'page' : 'download')
+  )
 
   ipcMain.handle(IpcChannels.settingsGet, () => getSettings())
   ipcMain.handle(IpcChannels.settingsUpdate, (_e, patch: Partial<Settings>) => updateSettings(patch))

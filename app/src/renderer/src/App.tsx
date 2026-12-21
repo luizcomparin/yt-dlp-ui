@@ -6,6 +6,7 @@ import { QueuePanel } from './components/QueuePanel'
 import { ErrorsDialog } from './components/ErrorsDialog'
 import { ConsoleDialog } from './components/ConsoleDialog'
 import { CdExportDialog } from './components/CdExportDialog'
+import { UpdateNotice } from './components/UpdateNotice'
 import { useCd } from './store/cdexport'
 import { useConsole } from './store/console'
 import { useErrors } from './store/errors'
@@ -168,8 +169,9 @@ export default function App() {
         </div>
       )}
 
-      <footer className="border-t border-white/10 px-4 py-1.5 text-xs text-white/40">
-        {info ? `yt-dlp UI v${info.version} · Electron ${info.electron} · Node ${info.node}` : 'conectando…'}
+      <footer className="flex items-center gap-3 border-t border-white/10 px-4 py-1.5 text-xs text-white/40">
+        <span>{info ? `yt-dlp UI v${info.version} · Electron ${info.electron} · Node ${info.node}` : 'conectando…'}</span>
+        <UpdateNotice />
       </footer>
     </div>
   )

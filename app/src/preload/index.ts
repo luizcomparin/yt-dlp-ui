@@ -12,6 +12,10 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 // A UI nunca acessa Node/Electron diretamente, só o que está em `window.api`.
 const api: RendererApi = {
   getAppInfo: () => ipcRenderer.invoke(IpcChannels.appInfo),
+  update: {
+    check: () => ipcRenderer.invoke(IpcChannels.updateCheck),
+    open: (target) => ipcRenderer.invoke(IpcChannels.updateOpen, target)
+  },
   settings: {
     get: () => ipcRenderer.invoke(IpcChannels.settingsGet),
     update: (patch) => ipcRenderer.invoke(IpcChannels.settingsUpdate, patch),

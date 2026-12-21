@@ -46,6 +46,8 @@ export const IpcChannels = {
   cdCancel: 'cd:cancel',
   cdState: 'cd:state',
   shellOpenPath: 'shell:open-path',
+  updateCheck: 'update:check',
+  updateOpen: 'update:open',
   // eventos main → renderer
   depsProgress: 'deps:progress',
   playlistEvent: 'playlist:event',
@@ -67,6 +69,12 @@ export interface AppInfo {
   chrome: string
   platform: string
 }
+
+/** Resultado da verificação de versão nova (último release do GitHub). */
+export type UpdateCheck =
+  | { status: 'up-to-date'; current: string; latest?: string }
+  | { status: 'available'; current: string; latest: string; publishedAt: string | null }
+  | { status: 'error'; current: string; message: string }
 
 // ---------- settings ----------
 
@@ -511,6 +519,12 @@ export type CdEvent = { type: 'state'; state: CdExportState } | { type: 'items';
 
 export interface RendererApi {
   getAppInfo(): Promise<AppInfo>
+  update: {
+    /** Consulta o último release no GitHub e compara com a versão instalada. */
+    check(): Promise<UpdateCheck>
+    /** Abre no navegador o arquivo da versão nova (instalador ou portátil) ou a página do release. */
+    open(target: 'download' | 'page'): Promise<void>
+  }
   settings: {
     get(): Promise<Settings>
     update(patch: Partial<Settings>): Promise<Settings>

@@ -228,6 +228,7 @@ Desligado, a capa mantém a proporção original (16:9).
 | A2 | Reabrir de onde parou (última playlist, filtros, seleção, rolagem). Ver [modulos/ui-playlist.md](modulos/ui-playlist.md#reabrir-de-onde-parou-sessão) ✅ |
 | A3 | Distribuição pública: README, licença MIT, CI, release automático, página no GitHub Pages e botão "Instalar tudo" nas dependências. Ver [modulos/distribuicao.md](modulos/distribuicao.md) ✅ |
 | A4 | Ordem personalizada (mover faixa pelo número da posição), prévia da numeração no título e modo de numeração (por download, padrão, ou pela posição na playlist). Ver [modulos/ui-playlist.md](modulos/ui-playlist.md#coluna--e-ordem-personalizada) ✅ |
+| A5 | Aviso de versão nova no rodapé (consulta o último release do GitHub; botões Baixar / novidades / ignorar). Ver [modulos/update.md](modulos/update.md) e [ADR 0005](decisoes/0005-aviso-versao-nova.md) ✅ |
 | A1 | Substituir faixa indisponível por outro vídeo (link ou busca), mantendo a posição. Ver [modulos/replace.md](modulos/replace.md) ✅ |
 
 ## 8. Decisões
@@ -237,5 +238,6 @@ Desligado, a capa mantém a proporção original (16:9).
 | Formato padrão | Original (opus/m4a). mp3 como formato de download é feature futura (F1); para CD, o app exporta cópias em mp3/WAV (F7). |
 | Exportar para CD | CD de MP3 e/ou de áudio, cópias separadas, 320 kbps, gravação por ferramenta externa: ver [decisoes/0004-exportar-cd.md](decisoes/0004-exportar-cd.md). |
 | Distribuição | Pública e gratuita: GitHub Releases (gerado pelo Actions) + página no GitHub Pages, sem assinatura de código: ver [decisoes/0003-distribuicao-github.md](decisoes/0003-distribuicao-github.md). |
+| Atualização do app | Aviso de versão nova no rodapé + link de download, sem `electron-updater`: ver [decisoes/0005-aviso-versao-nova.md](decisoes/0005-aviso-versao-nova.md). |
 | Stack | Electron + React + TypeScript (Zustand, Tailwind, electron-vite, electron-builder): ver [decisoes/0001-stack.md](decisoes/0001-stack.md). |
 | Banco | SQLite via `node:sqlite` embutido, sem módulo nativo: ver [decisoes/0002-sqlite.md](decisoes/0002-sqlite.md). |

@@ -54,5 +54,5 @@ git push origin main v0.2.0
 - **Assinatura:** `CSC_IDENTITY_AUTO_DISCOVERY=false` impede o electron-builder de procurar certificado. O SmartScreen avisa na primeira execução; README e página explicam como prosseguir.
 
 ## Notas
-- **Atualização automática do app** (`electron-updater`) ficou de fora: exigiria levar `node_modules` no executável ([empacotamento](empacotamento.md)). O yt-dlp continua sendo atualizado pelo próprio app.
+- **Atualização automática do app** (`electron-updater`) ficou de fora: exigiria levar `node_modules` no executável ([empacotamento](empacotamento.md)). Em vez disso, o app **avisa no rodapé** quando sai um release novo e abre o download ([aviso de versão nova](update.md), [ADR 0005](../decisoes/0005-aviso-versao-nova.md)). Por isso a **tag precisa seguir `vX.Y.Z`**: é ela que o app compara com a versão instalada. O yt-dlp continua sendo atualizado pelo próprio app.
 - **Print na página:** basta adicionar `site/screenshot.png`. Sem o arquivo, o bloco de imagem é removido.

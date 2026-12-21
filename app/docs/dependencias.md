@@ -41,6 +41,7 @@ Os binários baixados ficam em `%APPDATA%\yt-dlp UI\bin\`.
 | GitHub Actions | CI (typecheck + testes), build dos executáveis e deploy da página. Gratuito para repo público ([distribuição](modulos/distribuicao.md)) |
 | `softprops/action-gh-release` | Cria o release e anexa os `.exe` |
 | GitHub Pages | Hospeda a página pública (`site/`) |
+| API REST do GitHub (`releases/latest`, sem token) | Usada pelo **app** para avisar de versão nova ([update](modulos/update.md)) e pela página para mostrar a versão. Limite de 60 req/h por IP |
 
 Versão do Node para desenvolvimento: **22.5+** (`engines` no `package.json`), recomendada **24** (`.nvmrc`, a mesma usada no CI).
 
