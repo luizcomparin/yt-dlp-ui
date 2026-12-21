@@ -17,7 +17,7 @@ Até a v0.4.1, a coluna da esquerda juntava as dependências e **todas** as conf
 - **Coluna lateral:** preset, pasta ("Salvar em"), formato padrão e proteção (botões lado a lado), numeração (interruptor + modo) e "Todas as configurações". As dependências viram uma linha de status no pé.
 - **Modal Configurações:** preset no topo e abas Arquivos, Rede e proteção, Automação, Avançado, Dependências. Padrão único por opção: título, descrição embaixo, controle à direita. Salva na hora ("As alterações são salvas automaticamente").
 - **Lista:** coluna "Estado" com barra de progresso; filtro de disponibilidade em abas; o formato padrão sai da barra de filtros; rodapé com o grupo "Marcar: …" e só "Baixar selecionadas" em destaque.
-- **Fila:** abas de filtro (uma por vez) no lugar dos contadores que ocultavam grupos; card para o item baixando e para o com erro; concluídos em uma linha.
+- **Fila:** abas de filtro (uma por vez) no lugar dos contadores que ocultavam grupos; card para o item baixando e para o com erro; concluídos em uma linha. *(As abas foram trocadas por seções colapsáveis na [ADR 0009](0009-fila-em-secoes.md).)*
 - **Ícones** SVG inline (traço no estilo Lucide) em `components/ui.tsx`, sem biblioteca nova.
 
 ## Consequências
