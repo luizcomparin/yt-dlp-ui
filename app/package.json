@@ -28,6 +28,7 @@
     "icon": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/make-icon.ps1",
     "dist": "npm run build && electron-builder --win dir portable",
     "dist:installer": "npm run build && electron-builder --win nsis",
+    "install:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-local.ps1",
     "dist:release": "npm run build && electron-builder --win nsis portable --publish never"
   },
   "devDependencies": {

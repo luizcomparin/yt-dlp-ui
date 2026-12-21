@@ -1,6 +1,6 @@
 # Módulo: empacotamento (executável)
 
-> Arquivos: `electron-builder.yml`, `package.json` (scripts `dist`, `dist:installer`, `icon`), `scripts/make-icon.ps1`, `build/icon.png`, `src/main/index.ts` (instância única, AUMID, `YTUI_USER_DATA`)
+> Arquivos: `electron-builder.yml`, `package.json` (scripts `dist`, `dist:installer`, `install:local`, `icon`), `scripts/make-icon.ps1`, `scripts/install-local.ps1`, `build/icon.png`, `src/main/index.ts` (instância única, AUMID, `YTUI_USER_DATA`)
 > Fase: 8
 
 ## Como gerar
@@ -8,6 +8,7 @@
 npm run dist            # dist/win-unpacked/ (pasta) + dist/yt-dlp-ui-portable.exe
 npm run dist:installer  # dist/yt-dlp-ui-setup.exe (instalador NSIS)
 npm run dist:release    # instalador + portátil, usado pelo GitHub Actions
+npm run install:local   # build local instalado em %LOCALAPPDATA%\yt-dlp-ui-dev (uso próprio, ver abaixo)
 npm run icon            # regera build/icon.png (512×512) — opcional
 ```
 
@@ -22,6 +23,18 @@ npm run icon            # regera build/icon.png (512×512) — opcional
 - **Tamanho:** as dependências externas (yt-dlp, deno, ffmpeg) **não** vão no executável. O app as baixa na primeira execução (painel ⚙), e o yt-dlp pode ser atualizado sem gerar um executável novo.
 
 **Nomes fixos:** os arquivos não levam versão no nome, para que o link `releases/latest/download/<arquivo>` funcione. A publicação no GitHub está em [distribuição](distribuicao.md).
+
+## Build local para uso próprio (`install:local`)
+Atualiza uma cópia do app no próprio PC a cada implementação, sem gerar instalador nem portátil (~20 s).
+
+1. **Se a cópia em `%LOCALAPPDATA%\yt-dlp-ui-dev` estiver aberta, avisa e para** (de novo antes de copiar, caso tenha sido aberta durante o build).
+2. `electron-vite build` + `electron-builder --win dir` (só a pasta `dist/win-unpacked`, sem compactar).
+3. `robocopy /MIR` da pasta para `%LOCALAPPDATA%\yt-dlp-ui-dev`.
+4. Cria uma vez os atalhos **"yt-dlp UI (dev)"** no Menu Iniciar e na Área de Trabalho. Eles apontam para a pasta fixa e continuam valendo nos próximos builds.
+
+- **Por que não um atalho para `dist/`:** o portátil extrai tudo para `%TEMP%` a cada abertura (lento), e `dist/win-unpacked` é recriada a cada build (atalho quebra no meio, EBUSY com o app aberto).
+- **Dados:** os mesmos do app instalado (`%APPDATA%\yt-dlp UI`).
+- **Instância única:** com outra cópia aberta (ex.: a instalada pelo setup), abrir pelo atalho só traz a outra para a frente. O script avisa quando isso acontece.
 
 ## O que vai no pacote
 - **Conteúdo:** só `out/` (build do electron-vite) e `package.json`, dentro de `app.asar`.
