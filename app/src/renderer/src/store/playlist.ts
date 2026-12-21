@@ -39,6 +39,8 @@ interface PlaylistState {
   status: 'idle' | 'listing' | 'enriching' | 'ready' | 'error'
   enrich: { done: number; total: number } | null
   warnings: string[]
+  /** Texto técnico (bruto do yt-dlp): erro original e avisos. Fica recolhido na UI. */
+  details: string[]
   error: string | null
 
   // ---- visão (fase 3) ----
@@ -156,7 +158,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     const saved = existing ? null : savedSelection(url)
     set({
       loadingUrl: url, loadingRefresh: refresh, status: 'listing', enrich: null, loadId: null,
-      ...(chained ? {} : { warnings: [], error: null }),
+      ...(chained ? {} : { warnings: [], details: [], error: null }),
       ...(existing
         ? {}
         : {
@@ -201,6 +203,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
   status: 'idle',
   enrich: null,
   warnings: [],
+  details: [],
   error: null,
   sortId: SORT_PRESETS[0].id,
   customOrder: null,
@@ -269,7 +272,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
         customOrder: s.customOrder?.filter((id) => !gone.has(id)) ?? null
       }
     })
-    if (!get().loadingUrl) finish(get().sources.length ? {} : { status: 'idle', error: null, warnings: [] })
+    if (!get().loadingUrl) finish(get().sources.length ? {} : { status: 'idle', error: null, warnings: [], details: [] })
   },
 
   clear: async () => {
@@ -278,7 +281,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     set((s) => ({
       ...withSources([]),
       rowSource: {}, tracks: {}, order: [], selected: {}, formatOverride: {}, customOrder: null, lastClicked: null,
-      status: 'idle', enrich: null, warnings: [], error: null, filterText: '',
+      status: 'idle', enrich: null, warnings: [], details: [], error: null, filterText: '',
       ...(s.sortId === CUSTOM_SORT_ID ? { sortId: SORT_PRESETS[0].id } : {})
     }))
   },
@@ -291,7 +294,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     if (e.type === 'enriched') return finish({})
     if (e.type === 'error') {
       const label = s0.sources.length > 1 ? `${s0.sources.find((x) => x.url === s0.loadingUrl)?.playlist?.title ?? s0.loadingUrl}: ` : ''
-      return finish({ status: 'error', error: label + e.message })
+      return finish({ status: 'error', error: label + e.message, ...(e.detail ? { details: [...s0.details, e.detail] } : {}) })
     }
     set((s) => {
       const base = s.loadId ? {} : { loadId: e.loadId }
@@ -342,7 +345,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
         case 'enrich-progress':
           return { ...base, enrich: { done: e.done, total: e.total }, status: 'enriching' }
         case 'warning':
-          return { ...base, warnings: [...s.warnings, e.message] }
+          return e.technical ? { ...base, details: [...s.details, e.message] } : { ...base, warnings: [...s.warnings, e.message] }
       }
     })
   },

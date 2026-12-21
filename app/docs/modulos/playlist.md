@@ -43,11 +43,15 @@ playlist:load(url) ──▶ cancela carregamento anterior
 
 - **Erros transitórios** (rede, 429, "not a bot") não alteram a faixa, que continua `pending`.
 - **Rate limit:** o enriquecimento **para inteiro** e mostra um aviso. O backoff automático fica para a fase 4.
+- **Mensagens:** a UI mostra só o texto curto. Para bloqueio (429 / "not a bot"), `RATE_LIMIT_MESSAGE` (esperar, trocar de rede, usar cookies); para outros erros, "Não foi possível carregar: {motivo}" (`loadErrorMessage`, em `ytdlp/errors.ts`). O texto bruto do yt-dlp vai à parte (ver eventos).
 
 A UI tem o filtro "mostrar indisponíveis (N)" e o contador. Faixas indisponíveis aparecem esmaecidas e com o botão "baixar" desabilitado.
 
 ## Eventos (`playlist:event`)
 `info` · `tracks` (upsert em lote) · `listed` (ordem final; remove da UI faixas do cache que saíram da playlist) · `enrich-progress` · `enriched` · `warning` · `error`.
+
+- `error`: `message` é o texto curto para a UI; `detail` é a mensagem bruta do yt-dlp.
+- `warning`: com `technical: true`, é um aviso bruto do yt-dlp. A UI guarda esses textos (e o `detail` dos erros) em `details` e mostra num bloco recolhido **"detalhes técnicos (N)"**, abaixo do erro/avisos.
 
 Todos levam um `loadId`, e a UI ignora eventos de carregamentos antigos.
 

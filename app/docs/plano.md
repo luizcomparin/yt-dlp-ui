@@ -230,7 +230,7 @@ Desligado, a capa mantém a proporção original (16:9).
 | A4 | Ordem personalizada (mover faixa pelo número da posição), prévia da numeração no título e modo de numeração (por download, padrão, ou pela posição na playlist). Ver [modulos/ui-playlist.md](modulos/ui-playlist.md#coluna--e-ordem-personalizada) ✅ |
 | A5 | Aviso de versão nova no rodapé (consulta o último release do GitHub; botões Baixar / novidades / ignorar). Ver [modulos/update.md](modulos/update.md) e [ADR 0005](decisoes/0005-aviso-versao-nova.md) ✅ |
 | A6 | Lista com vários links: carregar um link soma as faixas à lista (em vez de trocar); "limpar lista" e × por link. Ver [modulos/ui-playlist.md](modulos/ui-playlist.md#lista-com-vários-links) e [ADR 0006](decisoes/0006-lista-com-varios-links.md) ✅ |
-| A7 | Abrir o app não consulta o YouTube: a sessão é restaurada só do cache (evita erro 429 ao abrir com o IP limitado). Ver [modulos/playlist.md](modulos/playlist.md#opções-playlistloadoptions) ✅ |
+| A7 | Abrir o app não consulta o YouTube: a sessão é restaurada só do cache (evita erro 429 ao abrir com o IP limitado); erros de carregamento com texto curto (bloqueio explica o que fazer) e o texto bruto do yt-dlp recolhido em "detalhes técnicos". Ver [modulos/playlist.md](modulos/playlist.md#opções-playlistloadoptions) ✅ |
 | A1 | Substituir faixa indisponível por outro vídeo (link ou busca), mantendo a posição. Ver [modulos/replace.md](modulos/replace.md) ✅ |
 
 ## 8. Decisões
