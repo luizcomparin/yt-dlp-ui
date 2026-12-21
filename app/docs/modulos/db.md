@@ -17,7 +17,7 @@ Persistir o cache de playlists e vídeos em `%APPDATA%\yt-dlp UI\app.db` (SQLite
 | Tabela | Conteúdo |
 |---|---|
 | `playlists` | `id` (o `list=` ou `video:<id>`), url, título, canal, contagem, `is_single`, `fetched_at` |
-| `videos` | Dados por vídeo, compartilhados entre playlists: título, canal, duração, `upload_date`, disponibilidade + motivo, tamanho (e se é estimado), `best_format_json`, `formats_json`, `enriched_at` |
+| `videos` | Dados por vídeo, compartilhados entre playlists: título, canal, duração, `upload_date`, disponibilidade + motivo, tamanho (e se é estimado), `best_format_json`, `formats_json` (o campo `original` de cada formato é recalculado na leitura, para caches gravados antes dele), `enriched_at` |
 | `playlist_items` | (playlist, vídeo, posição). Reescrita a cada listagem |
 
 **Migração 2 (fase 4):** tabela `jobs`, a fila de download. Ver [queue](queue.md#persistência).

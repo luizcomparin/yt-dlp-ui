@@ -121,6 +121,11 @@ A barra inferior mostra a contagem, a duração e o tamanho total das selecionad
 
 - **Por faixa:** a coluna Formato lista os formatos de áudio reais do vídeo, e a escolha manual (`formatOverride`) vai para o download como `formatId`, prevalecendo sobre a preferência global.
 - **Coerência:** `pickFormat()` calcula o formato efetivo de cada faixa. As colunas Formato e Tamanho e o total da seleção usam essa mesma função. Versões **DRC** (`251-drc`) são ignoradas na escolha automática.
+- **Dublagem automática:** vídeos dublados pelo YouTube trazem uma faixa de áudio por idioma (ids `251-0`…`251-20`, `139-0`…). Cada formato tem o campo `original`, preenchido por `markOriginal()` (`shared/tracks.ts`):
+  - com a marca `original` no `format_note` (o yt-dlp a põe quando há várias faixas), só essas faixas são originais (dublagens e audiodescrição ficam de fora);
+  - sem a marca, vale o idioma do `bestaudio`; sem idioma, tudo é original (vídeo comum).
+
+  A escolha automática do `pickFormat()` considera só as faixas originais, mesmo que uma dublagem tenha bitrate maior. No select, as originais vêm primeiro e as dublagens ficam em grupos "Dublado: <idioma>", em ordem alfabética. Escolher uma dublagem manualmente funciona normalmente. O download pela preferência global já pega o original, porque a ordenação padrão do yt-dlp prioriza o idioma original.
 
 ## Reabrir de onde parou (sessão)
 `store/session.ts` guarda o estado da interface no `localStorage` da janela. É só estado de UI; os dados (cache, substituições, fila) já ficam no SQLite.
