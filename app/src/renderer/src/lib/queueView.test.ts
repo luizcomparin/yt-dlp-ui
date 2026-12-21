@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { JobStatus, QueueJob } from '@shared/ipc'
-import { buildItems, countByGroup, normalizeSort, resetEmptied, sortJobs, type QueueItem } from './queueView'
+import { buildItems, countByGroup, normalizeSort, resetEmptied, sortJobs, stickyHeader, type QueueItem } from './queueView'
 
 const job = (position: number, status: JobStatus, finishedAt: number | null = null): QueueJob => ({
   id: `j${position}`, videoId: `v${position}`, playlistId: null, url: '', title: `t${position}`, position, media: 'audio', status, attempts: 0,
@@ -50,6 +50,26 @@ describe('buildItems', () => {
   })
   it('ordena dentro de cada seção', () => {
     expect(show(buildItems(jobs, 'finished-desc', {})).slice(-4)).toEqual(['▾done:3', 'j7', 'j1', 'j4'])
+  })
+})
+
+describe('stickyHeader', () => {
+  const headers = [
+    { index: 0, start: 0 },
+    { index: 3, start: 100 },
+    { index: 9, start: 400 }
+  ]
+  it('nada fixo no topo da lista', () => {
+    expect(stickyHeader(headers, 0, 34)).toBeNull()
+  })
+  it('fixa o cabeçalho da seção que está no topo', () => {
+    expect(stickyHeader(headers, 10, 34)).toEqual({ index: 0, offset: 0 })
+    expect(stickyHeader(headers, 200, 34)).toEqual({ index: 3, offset: 0 })
+    expect(stickyHeader(headers, 1000, 34)).toEqual({ index: 9, offset: 0 })
+  })
+  it('o próximo cabeçalho empurra o fixo para cima', () => {
+    expect(stickyHeader(headers, 80, 34)).toEqual({ index: 0, offset: -14 })
+    expect(stickyHeader(headers, 66, 34)).toEqual({ index: 0, offset: 0 })
   })
 })
 

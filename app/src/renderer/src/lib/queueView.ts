@@ -91,6 +91,23 @@ export function buildItems(jobs: QueueJob[], sort: QueueSort, override: SectionO
 }
 
 /**
+ * Cabeçalho fixo no topo ao rolar: o da seção cujo cabeçalho já passou do topo (`start < scrollOffset`).
+ * `offset` (≤ 0) empurra o fixo para cima quando o cabeçalho da próxima seção chega nele.
+ * `headers` vem na ordem da lista, com a posição (`start`) de cada cabeçalho.
+ */
+export function stickyHeader(
+  headers: Array<{ index: number; start: number }>,
+  scrollOffset: number,
+  height: number
+): { index: number; offset: number } | null {
+  let cur = -1
+  for (let k = 0; k < headers.length && headers[k].start < scrollOffset; k++) cur = k
+  if (cur < 0) return null
+  const next = headers[cur + 1]
+  return { index: headers[cur].index, offset: next ? Math.min(0, next.start - scrollOffset - height) : 0 }
+}
+
+/**
  * Seções que acabaram de esvaziar perdem a escolha do usuário e voltam ao padrão (fechadas).
  * Retorna o mesmo objeto se nada mudou.
  */
