@@ -64,7 +64,7 @@ Lógica pura em `src/renderer/src/lib/queueView.ts` (testes em `queueView.test.t
   - "Concluídos" inclui os já existentes (`skipped`). "Pausados" só aparece quando há algum.
   - Aba vazia mostra "mostrar tudo".
 - **Velocidade total** (soma dos downloads em andamento) ao lado do título "Fila".
-- **Itens:** o que está baixando vira um card com barra de progresso, velocidade e tempo restante; erro vira um card vermelho com a mensagem, **Tentar de novo**, "substituir" e "detalhes" (mensagem completa e comando); na fila, pausado e concluído ocupam uma linha só, com as ações (pausar/retomar, pasta, comando, remover) ao passar o mouse. A lista continua virtualizada, agora com a altura de cada item medida (`measureElement`).
+- **Itens:** o que está baixando vira um card com barra de progresso, velocidade e tempo restante; erro vira um card vermelho com a mensagem, **Tentar de novo**, "substituir" e "detalhes" (mensagem completa e comando); na fila, pausado e concluído ocupam uma linha só, com o botão de remover sempre visível; concluídos também mostram pasta e comando, e na fila/pausado mostram pausar/retomar, pasta e comando ao passar o mouse (no lugar do status). A lista continua virtualizada, agora com a altura de cada item medida (`measureElement`).
 - **Ordenar** (empates mantêm a ordem da fila):
 
   | Opção | Critério |

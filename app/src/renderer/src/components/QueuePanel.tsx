@@ -163,7 +163,7 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
   const done = j.status === 'done' || j.status === 'skipped'
   return (
     <div className="group px-2.5">
-      <div className="flex h-[34px] items-center gap-2 rounded-md px-2 text-xs hover:bg-white/4">
+      <div className="flex h-8.5 items-center gap-2 rounded-md px-2 text-xs hover:bg-white/4">
         {done ? (
           <Icon name="check" size={13} className={j.status === 'skipped' ? 'text-emerald-400/60' : 'text-emerald-400'} />
         ) : j.status === 'paused' ? (
@@ -189,8 +189,9 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
           )}
           {folderBtn}
           {cmdBtn}
-          <span className={done ? 'hidden group-hover:inline' : ''}>{removeBtn}</span>
         </span>
+        {/* remover: sempre visível */}
+        {removeBtn}
       </div>
       {details && <div className="px-2 pb-2">{details}</div>}
     </div>
