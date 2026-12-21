@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { AntiBlockProfile, AudioPreference, CookieBrowser, CookiesTestResult, NumberMode, Settings } from '@shared/ipc'
+import type { AntiBlockProfile, AudioPreference, CookieBrowser, CookiesTestResult, MediaKind, NumberMode, Settings, VideoContainer, VideoQuality } from '@shared/ipc'
+import { VIDEO_QUALITIES } from '@shared/media'
 import { PROFILES } from '@shared/antiblock'
 import { matchingPreset, presetValuesFrom, presetValuesOf, upsertPreset } from '@shared/presets'
 import { numberPrefix } from '@shared/tracks'
 import { useSettings } from '@renderer/store/settings'
+import { missingVideoInfo, usePlaylist } from '@renderer/store/playlist'
 import { useDeps } from '@renderer/store/deps'
 import { DepsPanel } from './DepsPanel'
 import { Icon, Segmented, Toggle, ui } from './ui'
@@ -26,6 +28,61 @@ export const AUDIO_OPTIONS: Array<{ value: AudioPreference; label: string; title
   { value: 'opus', label: 'Opus', title: 'Opus (.opus)' },
   { value: 'm4a', label: 'AAC m4a', title: 'AAC (.m4a), toca em mais aparelhos' }
 ]
+
+export const MEDIA_OPTIONS: Array<{ value: MediaKind; label: string; title: string }> = [
+  { value: 'audio', label: 'Áudio', title: 'Só o áudio, no formato original (sem recodificar), com capa e tags' },
+  { value: 'video', label: 'Vídeo', title: 'O vídeo com o melhor áudio original, num arquivo mp4 ou mkv' }
+]
+
+export const CONTAINER_OPTIONS: Array<{ value: VideoContainer; label: string; title: string }> = [
+  { value: 'mp4', label: 'MP4', title: 'Abre em qualquer player e TV. Prefere H.264 + AAC; acima de 1080p usa VP9/AV1 dentro do mp4' },
+  { value: 'mkv', label: 'MKV', title: 'Aceita qualquer codec sem converter; prefere AV1/VP9 (arquivos menores)' }
+]
+
+/** Extensão do arquivo final no padrão atual (exemplos de nome). */
+export const defaultExt = (s: Settings): string =>
+  s.mediaType === 'video' ? s.videoContainer : s.audioFormat === 'm4a' ? 'm4a' : 'opus'
+
+/**
+ * Formato padrão: tipo (áudio/vídeo) e, conforme o tipo, o formato do áudio ou a qualidade máxima e o
+ * contêiner do vídeo. Ao passar para Vídeo, busca os formatos de vídeo das faixas do cache antigo.
+ */
+export function MediaPicker({ settings, save, className = '' }: SectionProps & { className?: string }) {
+  const missing = usePlaylist((s) => Object.values(s.tracks).filter(missingVideoInfo).length)
+  const fetchVideoInfo = usePlaylist((s) => s.fetchVideoInfo)
+  const setMedia = async (v: MediaKind): Promise<void> => {
+    await save({ mediaType: v }) // antes de buscar: o main só busca vídeo com o tipo Vídeo salvo
+    if (v === 'video') fetchVideoInfo()
+  }
+  return (
+    <div className={`space-y-2 ${className}`}>
+      <Segmented value={settings.mediaType} options={MEDIA_OPTIONS} onChange={(v) => void setMedia(v)} />
+      {settings.mediaType === 'audio' ? (
+        <Segmented value={settings.audioFormat} options={AUDIO_OPTIONS} onChange={(v) => void save({ audioFormat: v })} />
+      ) : (
+        <div className="flex gap-2">
+          <select
+            className={`${ui.field} min-w-0 flex-1`}
+            value={settings.videoQuality}
+            onChange={(e) => void save({ videoQuality: e.target.value as VideoQuality })}
+            title="Qualidade máxima: vídeos sem ela baixam a melhor abaixo (aviso âmbar na tabela)"
+          >
+            {VIDEO_QUALITIES.map((q) => (
+              <option key={q.value} value={q.value}>{q.value === 'best' ? 'Melhor qualidade' : `Até ${q.label}`}</option>
+            ))}
+          </select>
+          <Segmented className="w-28" value={settings.videoContainer} options={CONTAINER_OPTIONS} onChange={(v) => void save({ videoContainer: v })} />
+        </div>
+      )}
+      {settings.mediaType === 'video' && missing > 0 && (
+        <p className="text-[11px] text-amber-300/80">
+          {missing} {missing === 1 ? 'faixa ainda sem' : 'faixas ainda sem'} detalhes de vídeo.{' '}
+          <button className="text-blue-400 underline-offset-2 hover:underline" onClick={fetchVideoInfo}>buscar</button>
+        </p>
+      )}
+    </div>
+  )
+}
 
 export const PROTECTION_OPTIONS = (Object.keys(PROFILES) as AntiBlockProfile[]).map((k) => ({ value: k, label: PROFILES[k].label }))
 
@@ -182,7 +239,7 @@ function FilesTab({ settings, save }: SectionProps) {
       el?.setSelectionRange(at + v.length, at + v.length)
     })
   }
-  const ext = settings.audioFormat === 'm4a' ? 'm4a' : 'opus'
+  const ext = defaultExt(settings)
   const mode = NUMBER_MODES.find((m) => m.value === settings.numberMode) ?? NUMBER_MODES[0]
 
   return (
@@ -236,8 +293,11 @@ function FilesTab({ settings, save }: SectionProps) {
           </div>
         }
       />
-      <Row title="Formato padrão" description="Sem recodificar. Cada faixa pode ter um formato próprio na tabela.">
-        <Segmented className="w-72" value={settings.audioFormat} options={AUDIO_OPTIONS} onChange={(v) => void save({ audioFormat: v })} />
+      <Row
+        title="Formato padrão"
+        description="Áudio sem recodificar, ou vídeo com a qualidade máxima escolhida. Cada faixa pode ter um formato próprio na tabela, e a barra de seleção aplica um formato a várias de uma vez."
+      >
+        <MediaPicker className="w-80" settings={settings} save={save} />
       </Row>
       <Row
         title="Numerar arquivos na ordem escolhida"

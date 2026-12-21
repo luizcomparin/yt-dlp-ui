@@ -3,7 +3,7 @@ import { PROFILES } from '@shared/antiblock'
 import { numberPrefix } from '@shared/tracks'
 import { useSettings } from '@renderer/store/settings'
 import { useDeps } from '@renderer/store/deps'
-import { AUDIO_OPTIONS, NUMBER_MODES, PresetPicker, PROTECTION_OPTIONS, templateExample, type SettingsTab } from './SettingsDialog'
+import { defaultExt, MediaPicker, NUMBER_MODES, PresetPicker, PROTECTION_OPTIONS, templateExample, type SettingsTab } from './SettingsDialog'
 import { Icon, Segmented, Toggle, ui } from './ui'
 
 /** Última pasta do caminho ("C:\Users\x\Music\yt-dlp" → "yt-dlp"). */
@@ -19,7 +19,7 @@ export function Sidebar({ openSettings }: { openSettings(tab?: SettingsTab): voi
 
   const missing = deps.filter((d) => !d.installed)
   const mode = NUMBER_MODES.find((m) => m.value === settings.numberMode) ?? NUMBER_MODES[0]
-  const ext = settings.audioFormat === 'm4a' ? 'm4a' : 'opus'
+  const ext = defaultExt(settings)
   const pickFolder = async (): Promise<void> => {
     const dir = await window.api.dialog.pickFolder(settings.outputDir)
     if (dir) await save({ outputDir: dir })
@@ -49,7 +49,7 @@ export function Sidebar({ openSettings }: { openSettings(tab?: SettingsTab): voi
 
         <section className="space-y-2">
           <h3 className={ui.label}>Formato padrão</h3>
-          <Segmented value={settings.audioFormat} options={AUDIO_OPTIONS} onChange={(v) => void save({ audioFormat: v })} />
+          <MediaPicker settings={settings} save={save} />
           <p className={ui.help}>Cada faixa pode ter um formato próprio na tabela.</p>
         </section>
 

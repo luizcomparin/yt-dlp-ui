@@ -3,7 +3,7 @@ import type { EnqueueDownload } from '@shared/ipc'
 import { AVAILABILITY_FILTERS, CUSTOM_SORT_ID, CUSTOM_SORT_LABEL, isUnavailable, matchesAvailability, numberPrefix, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
 import { alreadyInFolder, fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { mediaDefaultsOf, useMediaDefaults, useSettings } from '@renderer/store/settings'
-import { choiceKind, mediaKey, planDownload } from '@shared/media'
+import { AUDIO_PREF_LABEL, choiceKind, mediaKey, parseRule, planDownload, ruleChoice, ruleLabel, VIDEO_QUALITIES } from '@shared/media'
 import { useQueue } from '@renderer/store/queue'
 import { useErrorVideoIds, useOrderedTracks, useSelectionSummary, useVisibleTracks, writeCurrentM3u } from '@renderer/store/useVisibleTracks'
 import { formatBytes, formatDuration } from '@renderer/lib/format'
@@ -36,6 +36,9 @@ function TechDetails({ details }: { details: string[] }) {
     </details>
   )
 }
+
+/** Valor do item "voltar ao padrão" no select de formato da seleção (não é uma regra: limpa a escolha). */
+const RESET_CHOICE = 'reset'
 
 const toDownload = (p: ReturnType<typeof planDownload>): EnqueueDownload => ({ media: p.kind, format: p.format, container: p.container })
 
@@ -159,6 +162,29 @@ export function PlaylistView() {
     setSelected(ids, false)
     const s = usePlaylist.getState()
     setSelected(ids.filter((id) => s.tracks[id] && !alreadyInFolder(s.tracks[id], s)), true)
+  }
+
+  /** Aplica a mesma regra de formato às selecionadas (todas, não só as visíveis); vazio volta ao padrão. */
+  const applyFormat = (choice: string): void => {
+    const st = usePlaylist.getState()
+    const ids = Object.keys(st.selected).filter((id) => st.selected[id] && st.tracks[id])
+    if (!ids.length) return
+    st.setFormatOverrides(ids, choice === RESET_CHOICE ? null : choice)
+    const rule = parseRule(choice)
+    if (!rule) {
+      setNotice(`${ids.length} ${ids.length === 1 ? 'faixa voltou' : 'faixas voltaram'} ao formato padrão.`)
+    } else {
+      const d = mediaDefaultsOf(useSettings.getState().settings)
+      const plans = ids.map((id) => planDownload(st.tracks[id], d, choice))
+      const below = plans.filter((p) => p.missingQuality).length
+      const unknown = plans.filter((p) => p.needsVideoInfo).length
+      setNotice(
+        `${ruleLabel(rule)}: aplicado a ${ids.length} ${ids.length === 1 ? 'faixa' : 'faixas'}.` +
+          (below ? ` ${below} não ${below === 1 ? 'tem' : 'têm'} ${rule.kind === 'video' ? `${rule.quality}p` : 'essa qualidade'} e ${below === 1 ? 'vai' : 'vão'} baixar a melhor abaixo (em âmbar na coluna Formato).` : '') +
+          (unknown ? ` ${unknown} ainda sem detalhes de vídeo: a qualidade exata aparece depois de buscar os detalhes.` : '')
+      )
+    }
+    setTimeout(() => setNotice(null), 8000)
   }
 
   const makeM3u = async (): Promise<void> => {
@@ -324,6 +350,28 @@ export function PlaylistView() {
           </button>
           <button className={ui.ghost} onClick={() => invertSelection(visibleIds)}>inverter</button>
         </div>
+        <select
+          className={`${ui.field} w-28`}
+          value=""
+          disabled={selection.count === 0}
+          onChange={(e) => applyFormat(e.target.value)}
+          title="Aplica o mesmo formato a todas as selecionadas. Vídeos sem a qualidade escolhida baixam a melhor abaixo."
+        >
+          <option value="" disabled hidden>Formato…</option>
+          <optgroup label="Áudio">
+            {(['best', 'opus', 'm4a'] as const).map((pref) => (
+              <option key={pref} value={ruleChoice({ kind: 'audio', pref })}>{AUDIO_PREF_LABEL[pref]}</option>
+            ))}
+          </optgroup>
+          <optgroup label="Vídeo">
+            {VIDEO_QUALITIES.map((q) => (
+              <option key={q.value} value={ruleChoice({ kind: 'video', quality: q.value })}>
+                {q.value === 'best' ? 'melhor qualidade' : `até ${q.label}`}
+              </option>
+            ))}
+          </optgroup>
+          <option value={RESET_CHOICE}>voltar ao padrão</option>
+        </select>
         <span className="flex-1" />
         <button className={ui.ghost} onClick={() => void makeM3u()} title="Gera/atualiza a playlist .m3u8 na pasta de destino, na ordem exibida">
           <Icon name="playlist" /> M3U

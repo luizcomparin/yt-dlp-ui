@@ -74,6 +74,11 @@ interface PlaylistState {
   restore(urls: string[]): void
   /** Recarrega todas as fontes ignorando o cache. */
   refreshAll(): void
+  /**
+   * Busca os formatos de vídeo das faixas do cache antigo (enriquecidas antes de o app guardar vídeo).
+   * Recarrega só os links com faixas assim; com o tipo Vídeo nas configurações, o main enriquece só elas.
+   */
+  fetchVideoInfo(): void
   /** Para o carregamento atual e descarta os que estavam esperando. */
   cancel(): Promise<void>
   /** Tira um link (e as faixas que vieram dele) da lista. */
@@ -120,6 +125,9 @@ export const rowMedia = (t: Track, s: Pick<PlaylistState, 'formatOverride'>): Me
 /** Já está na pasta, no tipo que a linha vai baixar: no archive (baixada pelo app) ou arquivo com o mesmo nome (R9/R14). */
 export const alreadyInFolder = (t: Track, s: FolderMarks, media: MediaKind = rowMedia(t, s)): boolean =>
   !!s.archived[mediaKey(media, t.videoId)] || !!fileMatch(t, s.fileKeys, media)
+
+/** Faixa disponível do cache antigo, sem os formatos de vídeo. */
+export const missingVideoInfo = (t: Track): boolean => t.videoFormats == null && t.enrichedAt != null && t.availability === 'available'
 
 /** Seleção padrão de uma faixa nova: disponível e ainda não presente na pasta. */
 const defaultSelected = (t: Track, s: FolderMarks): boolean => !isUnavailable(t.availability) && !alreadyInFolder(t, s)
@@ -258,6 +266,20 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     const [first, ...rest] = get().sources.map((x) => ({ url: x.url, refresh: true, quiet: true }))
     if (!first || get().loadingUrl) return
     set({ pending: rest })
+    void start(first)
+  },
+
+  fetchVideoInfo: () => {
+    const s = get()
+    const urls = [...new Set(Object.values(s.tracks).filter(missingVideoInfo).map((t) => s.rowSource[t.rowId]).filter(Boolean))]
+    const loads = urls.filter((url) => url !== s.loadingUrl && !s.pending.some((p) => p.url === url)).map((url) => ({ url, refresh: false, quiet: true }))
+    if (!loads.length) return
+    if (s.loadingUrl) {
+      set({ pending: [...s.pending, ...loads] })
+      return
+    }
+    const [first, ...rest] = loads
+    set({ pending: [...s.pending, ...rest] })
     void start(first)
   },
 
