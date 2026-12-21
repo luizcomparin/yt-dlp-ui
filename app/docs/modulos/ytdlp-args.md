@@ -39,6 +39,16 @@ yt-dlp --encoding utf-8 --color never --no-playlist
 | `--print` implica modo quiet | O yt-dlp **não** imprime "already been recorded in the archive". Por isso a fila confere o archive antes de iniciar, e trata código 0 sem arquivo final como "pulado" |
 | Argumentos extras antes de `--` | Permite sobrescrever os padrões, e a URL nunca é confundida com uma opção |
 
+## Download de vídeo
+Com `media: 'video'` ([media](media.md), [ADR 0008](../decisoes/0008-video-e-formato-por-faixa.md)), o comando muda em três pontos:
+```
+  -f "137+ba[ext=m4a]/137+ba/bv*[height<=1080]+ba[ext=m4a]/…/b"   ← format_id exato + reserva genérica
+  --merge-output-format mp4                                       ← no lugar de -x --audio-format best
+  (sem --ppa de crop: a capa do vídeo mantém a proporção)
+```
+- O archive é `.yt-dlp-archive-video.txt` (separado do áudio).
+- Validado com o vídeo real RsQTY9VLGPs em 144p (`160+ba[ext=m4a]`): saiu um mp4 com H.264 + AAC em inglês (o áudio original, num vídeo com 20 dublagens), capa e tags, e 23,6 MB, contra cerca de 23,1 MB na prévia (vídeo + áudio, mais a capa).
+
 ## Comandos de listagem e enriquecimento (fase 2)
 ```
 # listagem flat (sem --no-playlist, para watch?v=X&list=Y virar playlist)
@@ -53,6 +63,7 @@ yt-dlp --encoding utf-8 --color never --no-playlist --js-runtimes deno:<caminho>
 ```
 - `%(.{a,b})j` imprime só os campos pedidos (o yt-dlp omite os nulos).
 - Com `-f bestaudio`, os campos de formato no topo do JSON (`format_id`, `filesize`, `abr`…) são **os do formato que o download vai usar**. Por isso o tamanho mostrado é exato.
+- De `formats` saem os formatos de áudio (só áudio, com `original` para dublagens) e os de vídeo (só vídeo, `https`; sem HLS, storyboards e formatos com áudio embutido). A qualidade do vídeo vem do `format_note` ("1080p60") ou do lado menor do quadro.
 
 ## Classificação de erros (`errors.ts`)
 `classifyError(msg)` → `{ kind, availability, transient, reason }`. As regras são aplicadas da mais específica para a mais genérica:
