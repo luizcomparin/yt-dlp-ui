@@ -6,21 +6,22 @@ import { usePlaylist } from '@renderer/store/playlist'
 import { readNumber, scrollKey, writeNumber } from '@renderer/store/session'
 import { COLS, TrackRow } from './TrackRow'
 
-const ROW_HEIGHT = 52
+const ROW_HEIGHT = 54
 /** Linhas de skeleton com a lista vazia (1º link carregando); com faixas, só uma no fim. */
 const SKELETON_EMPTY = 6
 
 /** Linha "fantasma" com as mesmas colunas de uma faixa, enquanto o link é listado. */
 function SkeletonRow() {
   return (
-    <div className="flex h-full items-center gap-3 border-b border-white/5 px-3" aria-hidden>
+    <div className="flex h-full items-center gap-3 border-b border-white/6 px-4" aria-hidden>
       <span className={COLS.check} />
       <span className={COLS.index} />
-      <span className={`skeleton h-9 ${COLS.thumb} shrink-0`} />
+      <span className={`skeleton h-8 ${COLS.thumb} shrink-0`} />
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="skeleton h-3 w-3/5" />
         <div className="skeleton h-2.5 w-1/4" />
       </div>
+      <span className={`${COLS.state} shrink-0`}><span className="skeleton block h-3 w-16" /></span>
       <span className={`${COLS.date} shrink-0`}><span className="skeleton ml-auto block h-3 w-14" /></span>
       <span className={`${COLS.duration} shrink-0`}><span className="skeleton ml-auto block h-3 w-9" /></span>
       <span className={`${COLS.format} shrink-0`}><span className="skeleton block h-3 w-16" /></span>
@@ -79,7 +80,7 @@ export function TrackTable({ tracks, positions, total, numberLabels, loading = f
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 border-b border-white/10 bg-white/2 px-3 py-1.5 text-[11px] text-white/40 uppercase">
+      <div className="flex items-center gap-3 border-b border-white/10 px-4 py-2 text-[10px] font-semibold tracking-wider text-white/40 uppercase">
         <span className={COLS.check}>
           <input
             type="checkbox"
@@ -95,6 +96,7 @@ export function TrackTable({ tracks, positions, total, numberLabels, loading = f
         <span className={`${COLS.index} text-right`} title="Posição na ordem escolhida. Clique no número de uma faixa para movê-la.">#</span>
         <span className={COLS.thumb} />
         <span className="flex-1">Título</span>
+        <span className={COLS.state}>Estado</span>
         <span className={`${COLS.date} text-right`}>Publicado</span>
         <span className={`${COLS.duration} text-right`}>Duração</span>
         <span className={COLS.format}>Formato</span>

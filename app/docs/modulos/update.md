@@ -11,10 +11,10 @@ Avisa no rodapé da janela quando existe um release mais novo no GitHub e abre o
 2. O main consulta `GET api.github.com/repos/luizcomparin/yt-dlp-ui/releases/latest` (sem token, timeout de 10 s). Esse endpoint ignora rascunhos e pré-releases.
 3. `isNewer(tag, app.getVersion())` (em `shared/version.ts`) compara numericamente. O "v" da tag é ignorado, e uma pré-versão conta como mais antiga que a final.
 4. Se houver versão nova, o main guarda dois links: o do arquivo (`yt-dlp-ui-setup.exe`, ou `yt-dlp-ui-portable.exe` se `PORTABLE_EXECUTABLE_FILE` estiver definido) e o da página do release.
-5. O rodapé mostra "Nova versão vX disponível (data)" com:
-   - **Baixar** → `update.open('download')`, que abre o arquivo no navegador;
-   - **novidades** → `update.open('page')`, que abre a página do release;
-   - **ignorar** → guarda a versão em `localStorage` (`update.ignoredVersion`). O aviso volta na próxima versão, ou se o usuário clicar em "verificar atualizações".
+5. O rodapé mostra "● vX disponível (data)" com:
+   - **baixar** → `update.open('download')`, que abre o arquivo no navegador;
+   - **ver release** → `update.open('page')`, que abre a página do release;
+   - **ignorar esta versão** → guarda a versão em `localStorage` (`update.ignoredVersion`). O aviso volta na próxima versão, ou se o usuário clicar em "verificar atualizações".
 
 ```
 UpdateNotice ─invoke update:check─▶ main/update ─fetch─▶ GitHub API (releases/latest)

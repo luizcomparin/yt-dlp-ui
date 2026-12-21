@@ -1,7 +1,7 @@
 # Módulo: deps
 
 > Arquivos: `src/main/deps/index.ts`, `src/main/deps/download-file.ts`
-> Fase: 1 · UI: `components/DepsPanel.tsx`, `store/deps.ts`
+> Fase: 1 · UI: `components/DepsPanel.tsx` (aba Dependências do modal de configurações), status resumido no pé da coluna lateral (`components/Sidebar.tsx`), `store/deps.ts`
 
 ## Responsabilidade
 Localizar, verificar (versão), baixar e atualizar os binários externos: **yt-dlp**, **ffmpeg** (+ffprobe) e **deno**. Não executa downloads de música.

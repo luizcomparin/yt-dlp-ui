@@ -3,7 +3,7 @@
 > Arquivos:
 > - main: `src/main/settings/store.ts`, `ytdlp/args.ts` (`cookieArgs`), `console/index.ts` (`testCookies`)
 > - compartilhado: `src/shared/presets.ts` (+ teste), tipos `Settings`, `Preset`, `PRESET_KEYS` em `ipc.ts`
-> - UI: `store/settings.ts`, `components/SettingsPanel.tsx`
+> - UI: `store/settings.ts`, `components/SettingsDialog.tsx` (modal com abas), `components/Sidebar.tsx` (atalhos na coluna lateral)
 >
 > Fases: 1 (base), 6 (presets, cookies, evento de mudança) · Requisitos: R12 (cookies)
 
@@ -33,6 +33,10 @@
 **Fluxo de alteração:**
 - **Leitura:** `getSettings()` lê uma vez e completa com os padrões. Assim, campos novos de versões futuras aparecem sozinhos.
 - **Gravação:** `updateSettings(patch)` grava o arquivo **e emite `settings:changed`** para todas as janelas. O store da UI sempre reflete o arquivo, qualquer que seja a origem da mudança. Esse evento foi criado depois que um teste mostrou a UI desatualizada quando a mudança vinha de fora dela.
+- **Onde cada opção aparece na UI** ([ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md)):
+  - **Coluna lateral** (`Sidebar`): preset, pasta de destino, formato padrão, proteção contra bloqueio e numeração. São as opções que se mexem toda hora.
+  - **Modal Configurações** (`SettingsDialog`, aberto pela engrenagem do cabeçalho ou por "Todas as configurações"): preset no topo (escolher, "Salvar como…", excluir) e abas **Arquivos** (pasta, template com variáveis clicáveis e exemplo, formato, numeração, capa), **Rede e proteção** (proteção, limite, cookies), **Automação** (M3U, datas, clipboard, notificações), **Avançado** (argumentos extras, canal do yt-dlp) e **Dependências** ([deps](deps.md)).
+  - Cada opção segue o mesmo padrão: título, descrição embaixo e controle (interruptor, botões lado a lado ou campo) à direita. Tudo é salvo na hora, sem botão "salvar".
 - **Campos de texto da UI:** são não controlados (salvam ao sair do campo). Eles têm `key` com o valor atual, para serem recriados quando um preset ou outra origem muda o valor.
 
 ## Presets

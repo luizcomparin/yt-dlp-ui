@@ -30,20 +30,32 @@ queue/manager.finish()  ── outcome retry | rate-limit | error
 ## Tela de erros (botão "Erros" no cabeçalho)
 - **O botão:** mostra quantos jobs estão em erro na fila e um "●" se houve falhas novas desde a última vez que a tela foi aberta.
 
-| Aba | Fonte | Colunas |
+Layout em lista + detalhes ([ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md)): à esquerda os itens (categoria, título, hora e a primeira linha da mensagem), à direita o item escolhido (o primeiro, se nenhum foi clicado).
+
+| Aba | Fonte | Detalhes |
 |---|---|---|
-| **Falhas de download** | Tabela `errors` (histórico, sobrevive a "limpar concluídos" e a reinícios) | data, título, tipo, motivo, tentativa. Clicar expande URL, mensagem original e **comando exato** |
-| **Indisponíveis na playlist** | Faixas da playlist carregada com status privado/removido/indisponível/restrito | posição, título (ou "(sem título) + id"), URL, status, motivo |
+| **Falhas de download** | Tabela `errors` (histórico, sobrevive a "limpar concluídos" e a reinícios) | Categoria e tipo, título, data e tentativa; **Mensagem** original; **O que fazer** (motivo + dica da categoria); URL e **comando exato**, com botões de copiar; **Tentar de novo** quando o job ainda está em erro na fila |
+| **Indisponíveis na playlist** | Faixas da lista com status privado/removido/indisponível/restrito | Status, título (ou "(sem título) + id"), posição, motivo, O que fazer, URL; **Substituir** fecha a tela e abre a troca de vídeo ([replace](replace.md)) |
+
+**Categorias** (chips com contagem; agrupam os tipos do `classifyError`, só na UI):
+
+| Categoria | Tipos |
+|---|---|
+| Bloqueio | `rate-limit`, `forbidden` (e `unknown` cuja mensagem tem 403/429/"not a bot", de registros antigos) |
+| Indisponível | `private`, `deleted`, `unavailable`, `geo`, `live` |
+| Restrito | `age`, `members`, `premium` |
+| Rede | `network` |
+| Outro | o resto (`setup`, `unknown`) |
 
 **Ações:**
-- **Busca e filtro por tipo:** a lista de tipos traz as contagens.
+- **Busca e categorias:** a busca procura em título, mensagem e URL.
 - **Exportar CSV** (`dialog:save-text`): diálogo "Salvar como" em Documentos.
   - O CSV usa `;` como separador e BOM UTF-8, para o Excel em português abrir com acentos e caracteres coreanos/japoneses corretos.
   - Exporta só as linhas filtradas.
 - **Copiar URLs:** uma por linha, das linhas filtradas.
-- **Tentar falhas de novo** (`queue:retry-failed`): recoloca na fila todos os jobs em `error`, com as tentativas zeradas.
-- **Pasta de logs:** abre `%APPDATA%\yt-dlp UI\logs`.
-- **Limpar histórico:** apaga a tabela `errors`. Os arquivos `.jsonl` são mantidos.
+- **Tentar de novo todos** (`queue:retry-failed`): recoloca na fila todos os jobs em `error`, com as tentativas zeradas.
+- **Logs** (rodapé da lista): abre `%APPDATA%\yt-dlp UI\logs`.
+- **Limpar histórico** (rodapé da lista): apaga a tabela `errors`. Os arquivos `.jsonl` são mantidos.
 
 ## 403 Forbidden
 O erro dos 6 downloads que falharam na playlist do usuário foi `unable to download video data: HTTP Error 403: Forbidden`.

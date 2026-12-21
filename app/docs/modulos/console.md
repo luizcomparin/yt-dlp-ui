@@ -11,7 +11,7 @@ Executar **yt-dlp, ffmpeg, ffprobe ou deno** com argumentos livres, usando os bi
 
 ## Fluxo
 ```
-UI (Enter / ▶ executar) ─ console:run { tool, args, useAppArgs } ─▶ runConsole
+UI (Enter / Executar) ─ console:run { tool, args, useAppArgs } ─▶ runConsole
    1. resolve o binário (yt-dlp gerenciado; ffmpeg/ffprobe da pasta do ffmpeg; deno)
    2. splitArgs(args): divide como um shell (aspas); aspas não fechadas → erro legível
    3. yt-dlp + "usar config. do app": antepõe --encoding utf-8 --color never
@@ -24,10 +24,11 @@ UI (Enter / ▶ executar) ─ console:run { tool, args, useAppArgs } ─▶ runC
 - **Ao fechar o app:** o comando em execução é encerrado.
 
 ## UI
-- **Ferramenta:** escolhida no seletor, ou digitada na frente ("`yt-dlp -F URL`" é reconhecido).
+- **Visual** ([ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md)): cabeçalho com a pasta onde os comandos rodam (a de destino); um campo único com prompt `❯`; acima dele, "Inserir" (atalhos das ferramentas), "usar config. do app" e as dicas de teclado.
+- **Ferramenta:** digitada na frente do comando ("`yt-dlp -F URL`"). Os atalhos "Inserir" põem ou trocam o nome no começo. Sem nome, vale a última ferramenta usada (`console.tool`).
 - **Histórico:** ↑/↓ percorre os últimos 50 comandos (`localStorage`).
 - **Saída:** mantida enquanto o app estiver aberto, mesmo com a tela fechada (até 5000 linhas).
-  - Cores: comando/meta em azul, `ERROR:` em vermelho, `WARNING:` em amarelo.
+  - Cores: comando (`$ …`) em verde, pasta e código de saída apagados, stderr comum em cinza, `ERROR:` em vermelho, `WARNING:` em amarelo.
   - A rolagem é automática, a menos que você suba para ler.
 - **Com o console vazio:** aparecem exemplos clicáveis (listar formatos, imprimir título/duração/data, baixar áudio manualmente, versões, ffprobe).
 - **Botões:** copiar saída, limpar.
