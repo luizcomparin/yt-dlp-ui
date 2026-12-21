@@ -4,7 +4,7 @@ import type { Track } from '@shared/ipc'
 import { isUnavailable } from '@shared/tracks'
 import { usePlaylist } from '@renderer/store/playlist'
 import { readNumber, scrollKey, writeNumber } from '@renderer/store/session'
-import { COLS, TrackRow } from './TrackRow'
+import { CHECKBOX, COLS, TrackRow } from './TrackRow'
 
 const ROW_HEIGHT = 54
 /** Linhas de skeleton com a lista vazia (1º link carregando); com faixas, só uma no fim. */
@@ -81,9 +81,10 @@ export function TrackTable({ tracks, positions, total, numberLabels, loading = f
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-3 border-b border-white/10 px-4 py-2 text-[10px] font-semibold tracking-wider text-white/40 uppercase">
-        <span className={COLS.check}>
+        <span className={`${COLS.check} flex items-center`}>
           <input
             type="checkbox"
+            className={CHECKBOX}
             checked={allChecked}
             ref={(el) => {
               if (el) el.indeterminate = !allChecked && someChecked
