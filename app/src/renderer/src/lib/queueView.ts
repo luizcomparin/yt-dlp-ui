@@ -1,15 +1,19 @@
-// Visão da fila (painel): agrupar por status, ocultar grupos e ordenar. Funções puras (queueView.test.ts).
+// Visão da fila (painel): seções por status, colapsáveis, e ordenação dentro de cada seção.
+// Funções puras (queueView.test.ts).
 import type { JobStatus, QueueJob } from '@shared/ipc'
 
 export type QueueGroup = 'running' | 'queued' | 'paused' | 'done' | 'error'
 
-/** Grupos na ordem em que aparecem nos contadores clicáveis. */
+/**
+ * Seções na ordem em que aparecem no painel. Erros vêm antes dos concluídos para não ficarem
+ * escondidos depois de centenas de itens concluídos. "Pausados" só aparece quando há algum.
+ */
 export const QUEUE_GROUPS: Array<{ id: QueueGroup; label: string; cls: string }> = [
-  { id: 'running', label: 'baixando', cls: 'text-sky-300' },
-  { id: 'queued', label: 'na fila', cls: 'text-white/70' },
-  { id: 'paused', label: 'pausados', cls: 'text-amber-300' },
-  { id: 'done', label: 'concluídos', cls: 'text-emerald-400' },
-  { id: 'error', label: 'erros', cls: 'text-rose-400' }
+  { id: 'running', label: 'Baixando', cls: 'text-sky-300' },
+  { id: 'queued', label: 'Na fila', cls: 'text-white/60' },
+  { id: 'paused', label: 'Pausados', cls: 'text-amber-300' },
+  { id: 'error', label: 'Erros', cls: 'text-rose-300' },
+  { id: 'done', label: 'Concluídos', cls: 'text-emerald-400' }
 ]
 
 export function groupOf(status: JobStatus): QueueGroup {
@@ -24,19 +28,16 @@ export function groupOf(status: JobStatus): QueueGroup {
   }
 }
 
-export type QueueSort = 'queue' | 'finished-desc' | 'finished-asc' | 'errors-first' | 'pending-first'
+export type QueueSort = 'queue' | 'finished-desc' | 'finished-asc'
 
 export const QUEUE_SORTS: Array<{ id: QueueSort; label: string }> = [
   { id: 'queue', label: 'Ordem da fila' },
   { id: 'finished-desc', label: 'Término: mais recente' },
-  { id: 'finished-asc', label: 'Término: mais antigo' },
-  { id: 'errors-first', label: 'Erros primeiro' },
-  { id: 'pending-first', label: 'Pendentes primeiro' }
+  { id: 'finished-asc', label: 'Término: mais antigo' }
 ]
 
-/** Prioridade de cada grupo nas ordenações por status (menor = antes). */
-const ERRORS_FIRST: Record<QueueGroup, number> = { error: 0, running: 1, queued: 2, paused: 3, done: 4 }
-const PENDING_FIRST: Record<QueueGroup, number> = { running: 0, queued: 1, paused: 2, error: 3, done: 4 }
+/** Valor lembrado de versões antigas (ex.: "erros primeiro", que as seções tornaram inútil) volta para a ordem da fila. */
+export const normalizeSort = (s: unknown): QueueSort => (QUEUE_SORTS.some((o) => o.id === s) ? (s as QueueSort) : 'queue')
 
 export function countByGroup(jobs: QueueJob[]): Record<QueueGroup, number> {
   const out: Record<QueueGroup, number> = { running: 0, queued: 0, paused: 0, done: 0, error: 0 }
@@ -45,31 +46,61 @@ export function countByGroup(jobs: QueueJob[]): Record<QueueGroup, number> {
 }
 
 /**
- * Filtra os grupos ocultos e ordena. Empates (e jobs sem data de término nas ordenações por término,
- * que vão para o fim) seguem a ordem da fila (`position`).
+ * Ordena (sem mutar a entrada). Empates, e jobs sem data de término nas ordenações por término
+ * (que vão para o fim), seguem a ordem da fila (`position`).
  */
-export function viewJobs(jobs: QueueJob[], hidden: ReadonlySet<QueueGroup>, sort: QueueSort): QueueJob[] {
-  const list = jobs.filter((j) => !hidden.has(groupOf(j.status)))
+export function sortJobs(jobs: QueueJob[], sort: QueueSort): QueueJob[] {
   const byPos = (a: QueueJob, b: QueueJob): number => a.position - b.position
-  const cmp = ((): ((a: QueueJob, b: QueueJob) => number) => {
-    switch (sort) {
-      case 'finished-desc':
-      case 'finished-asc': {
-        const sign = sort === 'finished-desc' ? -1 : 1
-        return (a, b) => {
-          if (a.finishedAt == null && b.finishedAt == null) return byPos(a, b)
-          if (a.finishedAt == null) return 1
-          if (b.finishedAt == null) return -1
-          return (a.finishedAt - b.finishedAt) * sign || byPos(a, b)
-        }
-      }
-      case 'errors-first':
-        return (a, b) => ERRORS_FIRST[groupOf(a.status)] - ERRORS_FIRST[groupOf(b.status)] || byPos(a, b)
-      case 'pending-first':
-        return (a, b) => PENDING_FIRST[groupOf(a.status)] - PENDING_FIRST[groupOf(b.status)] || byPos(a, b)
-      default:
-        return byPos
+  if (sort === 'queue') return [...jobs].sort(byPos)
+  const sign = sort === 'finished-desc' ? -1 : 1
+  return [...jobs].sort((a, b) => {
+    if (a.finishedAt == null && b.finishedAt == null) return byPos(a, b)
+    if (a.finishedAt == null) return 1
+    if (b.finishedAt == null) return -1
+    return (a.finishedAt - b.finishedAt) * sign || byPos(a, b)
+  })
+}
+
+/** Aberta/fechada escolhida pelo usuário, por seção. Sem escolha vale o padrão (`isOpen`). */
+export type SectionOverride = Partial<Record<QueueGroup, boolean>>
+
+/** Padrão: aberta se tiver itens, fechada se estiver vazia. */
+export const isOpen = (override: SectionOverride, g: QueueGroup, count: number): boolean => override[g] ?? count > 0
+
+/** Item da lista virtualizada: cabeçalho de seção, linha de job ou aviso de seção aberta e vazia. */
+export type QueueItem =
+  | { kind: 'header'; group: QueueGroup; count: number; open: boolean }
+  | { kind: 'job'; id: string }
+  | { kind: 'empty'; group: QueueGroup }
+
+/** Achata as seções numa lista só, para virtualizar (a fila pode ter centenas de itens). */
+export function buildItems(jobs: QueueJob[], sort: QueueSort, override: SectionOverride): QueueItem[] {
+  const byGroup: Record<QueueGroup, QueueJob[]> = { running: [], queued: [], paused: [], done: [], error: [] }
+  for (const j of sortJobs(jobs, sort)) byGroup[groupOf(j.status)].push(j)
+  const items: QueueItem[] = []
+  for (const g of QUEUE_GROUPS) {
+    const list = byGroup[g.id]
+    if (g.id === 'paused' && list.length === 0) continue
+    const open = isOpen(override, g.id, list.length)
+    items.push({ kind: 'header', group: g.id, count: list.length, open })
+    if (!open) continue
+    if (list.length === 0) items.push({ kind: 'empty', group: g.id })
+    else for (const j of list) items.push({ kind: 'job', id: j.id })
+  }
+  return items
+}
+
+/**
+ * Seções que acabaram de esvaziar perdem a escolha do usuário e voltam ao padrão (fechadas).
+ * Retorna o mesmo objeto se nada mudou.
+ */
+export function resetEmptied(override: SectionOverride, prev: Record<QueueGroup, number>, next: Record<QueueGroup, number>): SectionOverride {
+  let out = override
+  for (const g of QUEUE_GROUPS) {
+    if (prev[g.id] > 0 && next[g.id] === 0 && g.id in out) {
+      if (out === override) out = { ...override }
+      delete out[g.id]
     }
-  })()
-  return list.sort(cmp)
+  }
+  return out
 }

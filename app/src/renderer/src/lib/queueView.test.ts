@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { JobStatus, QueueJob } from '@shared/ipc'
-import { countByGroup, viewJobs, type QueueGroup } from './queueView'
+import { buildItems, countByGroup, normalizeSort, resetEmptied, sortJobs, type QueueItem } from './queueView'
 
 const job = (position: number, status: JobStatus, finishedAt: number | null = null): QueueJob => ({
   id: `j${position}`, videoId: `v${position}`, playlistId: null, url: '', title: `t${position}`, position, media: 'audio', status, attempts: 0,
@@ -14,37 +14,62 @@ const jobs = [
   job(3, 'queued'),
   job(4, 'skipped', 100),
   job(5, 'running'),
-  job(6, 'paused'),
+  job(6, 'queued'),
   job(7, 'done', 500)
 ]
 const pos = (js: QueueJob[]): number[] => js.map((j) => j.position)
-const none = new Set<QueueGroup>()
+const show = (items: QueueItem[]): string[] =>
+  items.map((i) => (i.kind === 'header' ? `${i.open ? '▾' : '▸'}${i.group}:${i.count}` : i.kind === 'job' ? i.id : `(vazio ${i.group})`))
 
-describe('viewJobs', () => {
+describe('sortJobs', () => {
   it('ordem da fila', () => {
-    expect(pos(viewJobs(jobs, none, 'queue'))).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(pos(sortJobs([...jobs].reverse(), 'queue'))).toEqual([1, 2, 3, 4, 5, 6, 7])
   })
   it('término mais recente / mais antigo, sem término no fim', () => {
-    expect(pos(viewJobs(jobs, none, 'finished-desc'))).toEqual([7, 1, 2, 4, 3, 5, 6])
-    expect(pos(viewJobs(jobs, none, 'finished-asc'))).toEqual([4, 2, 1, 7, 3, 5, 6])
-  })
-  it('erros primeiro / pendentes primeiro, empates pela fila', () => {
-    expect(pos(viewJobs(jobs, none, 'errors-first'))).toEqual([2, 5, 3, 6, 1, 4, 7])
-    expect(pos(viewJobs(jobs, none, 'pending-first'))).toEqual([5, 3, 6, 2, 1, 4, 7])
-  })
-  it('oculta grupos (skipped conta como concluído)', () => {
-    expect(pos(viewJobs(jobs, new Set<QueueGroup>(['done']), 'queue'))).toEqual([2, 3, 5, 6])
-    expect(pos(viewJobs(jobs, new Set<QueueGroup>(['done', 'queued', 'running', 'paused']), 'queue'))).toEqual([2])
+    expect(pos(sortJobs(jobs, 'finished-desc'))).toEqual([7, 1, 2, 4, 3, 5, 6])
+    expect(pos(sortJobs(jobs, 'finished-asc'))).toEqual([4, 2, 1, 7, 3, 5, 6])
   })
   it('não muta a entrada', () => {
     const copy = [...jobs]
-    viewJobs(jobs, none, 'errors-first')
+    sortJobs(jobs, 'finished-desc')
     expect(jobs).toEqual(copy)
   })
 })
 
-describe('countByGroup', () => {
-  it('conta por grupo', () => {
-    expect(countByGroup(jobs)).toEqual({ running: 1, queued: 1, paused: 1, done: 3, error: 1 })
+describe('buildItems', () => {
+  it('seções na ordem, com itens; pausados some quando vazio', () => {
+    expect(show(buildItems(jobs, 'queue', {}))).toEqual(['▾running:1', 'j5', '▾queued:2', 'j3', 'j6', '▾error:1', 'j2', '▾done:3', 'j1', 'j4', 'j7'])
+  })
+  it('seções vazias ficam fechadas por padrão', () => {
+    expect(show(buildItems([job(1, 'done', 1)], 'queue', {}))).toEqual(['▸running:0', '▸queued:0', '▸error:0', '▾done:1', 'j1'])
+  })
+  it('a escolha do usuário vale sobre o padrão (inclusive abrir uma vazia)', () => {
+    expect(show(buildItems([job(1, 'done', 1), job(2, 'paused')], 'queue', { done: false, error: true }))).toEqual([
+      '▸running:0', '▸queued:0', '▾paused:1', 'j2', '▾error:0', '(vazio error)', '▸done:1'
+    ])
+  })
+  it('ordena dentro de cada seção', () => {
+    expect(show(buildItems(jobs, 'finished-desc', {})).slice(-4)).toEqual(['▾done:3', 'j7', 'j1', 'j4'])
+  })
+})
+
+describe('resetEmptied', () => {
+  const zero = { running: 0, queued: 0, paused: 0, done: 0, error: 0 }
+  it('seção que esvaziou volta ao padrão', () => {
+    expect(resetEmptied({ queued: false, done: false }, { ...zero, queued: 2, done: 1 }, { ...zero, done: 1 })).toEqual({ done: false })
+  })
+  it('sem mudança devolve o mesmo objeto (inclusive vazia aberta pelo usuário)', () => {
+    const o = { error: true }
+    expect(resetEmptied(o, zero, zero)).toBe(o)
+  })
+})
+
+describe('countByGroup / normalizeSort', () => {
+  it('conta por grupo (skipped conta como concluído)', () => {
+    expect(countByGroup(jobs)).toEqual({ running: 1, queued: 2, paused: 0, done: 3, error: 1 })
+  })
+  it('ordenação antiga volta para a ordem da fila', () => {
+    expect(normalizeSort('errors-first')).toBe('queue')
+    expect(normalizeSort('finished-asc')).toBe('finished-asc')
   })
 })
