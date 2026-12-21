@@ -15,6 +15,7 @@ Não baixa nada. A seleção, a ordenação e a tabela completa ficam para a fas
 playlist:load(url) ──▶ cancela carregamento anterior
                (o renderer só chama um por vez e soma as faixas de cada link à lista: ver ui-playlist.md)
   1. cache    ── se a playlist já existe no banco → emite info + faixas (instantâneo)
+               com cacheOnly (restaurar sessão) e faixas no cache: emite "listed" + "enriched" e para aqui
   2. flat     ── yt-dlp --flat-playlist --print "[ytui:entry] {campos}"
                cada linha → upsert no banco → faixa emitida (em lotes a cada 250 ms)
                fim → setPlaylistItems + evento "listed" (ordem final)
@@ -49,6 +50,10 @@ A UI tem o filtro "mostrar indisponíveis (N)" e o contador. Faixas indisponíve
 `info` · `tracks` (upsert em lote) · `listed` (ordem final; remove da UI faixas do cache que saíram da playlist) · `enrich-progress` · `enriched` · `warning` · `error`.
 
 Todos levam um `loadId`, e a UI ignora eventos de carregamentos antigos.
+
+## Opções (`PlaylistLoadOptions`)
+- `refresh`: ignora o cache e re-enriquece todas as faixas ("atualizar tudo").
+- `cacheOnly`: só o cache, **sem consultar o YouTube**. Usado ao restaurar a sessão na abertura do app: abrir o app não gera requisições (que, com o IP já limitado, mostravam erro 429 logo de cara). Se o link não tiver faixas no cache, carrega normalmente pela rede (senão sumiria da lista). Faixas novas da playlist e detalhes que faltaram só vêm quando o usuário clica em Carregar ou "atualizar tudo".
 
 ## Como a listagem flat indica vídeos indisponíveis
 Na playlist real do usuário (637 faixas), **os 17 vídeos indisponíveis vieram da listagem flat sem título e sem duração**: só o id. Não aparecem como `[Private video]`.

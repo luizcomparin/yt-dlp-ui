@@ -125,7 +125,7 @@ A barra inferior mostra a contagem, a duração e o tamanho total das selecionad
 
 | Chave | Conteúdo | Restaurado quando |
 |---|---|---|
-| `ui.session` | Links da lista (`urls`, na ordem; o formato antigo `url` ainda é lido), ordenação, filtro "Exibir", busca | Na abertura do app: os links são recarregados sozinhos, um por vez (do cache, na hora; a listagem atualiza em segundo plano) |
+| `ui.session` | Links da lista (`urls`, na ordem; o formato antigo `url` ainda é lido), ordenação, filtro "Exibir", busca | Na abertura do app: os links são recarregados sozinhos, um por vez, **só do cache** (sem consultar o YouTube). Para buscar faixas novas, Carregar o link de novo ou "atualizar tudo". Link sem cache é carregado pela rede |
 | `ui.sel:<url>` | Seleção (marcadas/desmarcadas explicitamente) e formatos escolhidos das faixas daquele link | Ao adicionar aquele link à lista. Faixas novas seguem a regra padrão |
 | `ui.scroll:<url>` | Posição de rolagem da tabela (chave = 1º link da lista) | Uma vez, quando as faixas aparecem |
 | `ui.order:<urls>` | Ordem "Personalizada" (rowIds) da lista; chave = links separados por `\n` (com um link só, a própria url) | Na abertura do app, ou ao carregar um link com a lista vazia. Sem ordem salva, "Personalizada" volta para "Ordem da playlist" |

@@ -14,6 +14,8 @@ interface PendingLoad {
   refresh: boolean
   /** Automático (restaurar sessão, retomar, "atualizar tudo"): não limpa busca, avisos nem ordem. */
   quiet: boolean
+  /** Só o cache, sem consultar o YouTube (restaurar sessão). */
+  cacheOnly?: boolean
 }
 
 interface PlaylistState {
@@ -61,7 +63,7 @@ interface PlaylistState {
 
   /** Adiciona o link à lista (ou atualiza, se já estiver nela). Com outro carregando, entra na espera. */
   load(url: string, refresh?: boolean): Promise<void>
-  /** Restaura a sessão: carrega os links em sequência, sem limpar busca/ordem restauradas. */
+  /** Restaura a sessão: carrega os links em sequência, só do cache, sem limpar busca/ordem restauradas. */
   restore(urls: string[]): void
   /** Recarrega todas as fontes ignorando o cache. */
   refreshAll(): void
@@ -146,7 +148,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
   }
 
   /** `chained` = veio da espera: mantém avisos/erros dos links anteriores na tela. */
-  const start = async ({ url, refresh, quiet }: PendingLoad, chained = false): Promise<void> => {
+  const start = async ({ url, refresh, quiet, cacheOnly }: PendingLoad, chained = false): Promise<void> => {
     const s = get()
     const existing = s.sources.some((x) => x.url === url)
     const first = s.sources.length === 0
@@ -177,7 +179,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     await get().refreshFolder(outputDir)
     if (get().loadingUrl !== url) return // parado enquanto lia a pasta
     try {
-      const { loadId } = await window.api.playlist.load(url, { refresh })
+      const { loadId } = await window.api.playlist.load(url, { refresh, cacheOnly })
       if (dead.has(loadId) || get().loadingUrl !== url) return
       // eventos podem ter chegado antes do invoke retornar: adota o loadId deles se já existir
       if (!get().loadId) set({ loadId })
@@ -231,8 +233,9 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
   restore: (urls) => {
     const [first, ...rest] = urls
     if (!first) return
-    set({ pending: rest.map((url) => ({ url, refresh: false, quiet: true })) })
-    void start({ url: first, refresh: false, quiet: true })
+    // só do cache: abrir o app não consulta o YouTube (evita bloqueio); "Carregar"/"atualizar tudo" atualizam
+    set({ pending: rest.map((url) => ({ url, refresh: false, quiet: true, cacheOnly: true })) })
+    void start({ url: first, refresh: false, quiet: true, cacheOnly: true })
   },
 
   refreshAll: () => {

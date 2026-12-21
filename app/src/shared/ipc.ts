@@ -344,6 +344,11 @@ export type PlaylistEvent =
 export interface PlaylistLoadOptions {
   /** Ignora o cache e re-enriquece todas as faixas. */
   refresh?: boolean
+  /**
+   * Só o cache, sem consultar o YouTube (restaurar a sessão ao abrir o app).
+   * Se o link não tiver nada no cache, carrega normalmente.
+   */
+  cacheOnly?: boolean
 }
 
 // ---------- log de erros (fase 5) ----------

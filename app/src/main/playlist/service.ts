@@ -76,6 +76,13 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
       send({ loadId, type: 'info', playlist: cached })
       const tracks = lib().getPlaylistTracks(cached.id)
       if (tracks.length) send({ loadId, type: 'tracks', tracks })
+      // só cache (restaurar sessão): encerra sem tocar no YouTube; sem faixas no cache, segue pela rede
+      if (opts.cacheOnly && tracks.length) {
+        send({ loadId, type: 'listed', videoIds: tracks.map((t) => t.rowId) })
+        send({ loadId, type: 'enriched' })
+        if (current?.loadId === loadId) current = null
+        return
+      }
     }
 
     // 2. listagem flat (sempre: detecta faixas novas/removidas)
