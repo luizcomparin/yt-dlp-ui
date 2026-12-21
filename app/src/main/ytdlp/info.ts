@@ -1,4 +1,5 @@
 import type { AudioFormat, Availability } from '@shared/ipc'
+import { markOriginal } from '@shared/tracks'
 
 // Interpretação dos JSONs impressos pelo yt-dlp com `--print "%(.{campos})j"`.
 // Campos nulos são omitidos pelo yt-dlp, por isso tudo é opcional.
@@ -74,7 +75,9 @@ export function parseFlatEntry(j: Record<string, unknown>): FlatEntry | null {
   }
 }
 
-function toAudioFormat(f: Record<string, unknown>, duration: number | null): AudioFormat | null {
+type RawFormat = Omit<AudioFormat, 'original'>
+
+function toAudioFormat(f: Record<string, unknown>, duration: number | null): RawFormat | null {
   const formatId = str(f.format_id)
   const acodec = str(f.acodec)
   const vcodec = str(f.vcodec)
@@ -115,10 +118,13 @@ export function parseEnrichInfo(j: Record<string, unknown>): EnrichedInfo | null
   const id = str(j.id)
   if (!id) return null
   const duration = num(j.duration)
-  const formats = (Array.isArray(j.formats) ? j.formats : [])
+  const best = toAudioFormat({ ...j, vcodec: 'none' }, duration)
+  // o bestaudio do yt-dlp já prioriza o idioma original
+  const bestFormat: AudioFormat | null = best && { ...best, original: true }
+  const raw = (Array.isArray(j.formats) ? j.formats : [])
     .map((f) => toAudioFormat(f as Record<string, unknown>, duration))
-    .filter((f): f is AudioFormat => f !== null)
-  const bestFormat = toAudioFormat({ ...j, vcodec: 'none' }, duration)
+    .filter((f): f is RawFormat => f !== null)
+  const formats = markOriginal(raw, best?.language ?? null)
 
   let availability: Availability = 'available'
   let availabilityReason: string | null = null

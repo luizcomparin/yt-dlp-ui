@@ -1,6 +1,6 @@
-import { memo, useState } from 'react'
-import type { Availability } from '@shared/ipc'
-import { formatLabel, isUnavailable, needsReplacement, pickFormat } from '@shared/tracks'
+import { memo, useMemo, useState } from 'react'
+import type { AudioFormat, Availability } from '@shared/ipc'
+import { formatLabel, groupFormats, isUnavailable, needsReplacement, pickFormat } from '@shared/tracks'
 import { fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { useSettings } from '@renderer/store/settings'
 import { useQueue } from '@renderer/store/queue'
@@ -121,6 +121,43 @@ function PositionCell({ rowId, position, total, playlistIndex, className }: { ro
   )
 }
 
+/** Select de formato da faixa: faixas originais primeiro, dublagens automáticas agrupadas por idioma. */
+function FormatSelect({ formats, current, override, onChange }: {
+  formats: AudioFormat[]
+  current: AudioFormat | null
+  override: string | undefined
+  onChange: (formatId: string | null) => void
+}) {
+  const groups = useMemo(() => groupFormats(formats), [formats])
+  const option = (f: AudioFormat) => (
+    <option key={f.formatId} value={f.formatId}>
+      {formatLabel(f)} · {f.ext}
+    </option>
+  )
+  return (
+    <select
+      className={`w-full rounded-md border bg-[#0f1318] px-1.5 py-1 text-[11px] outline-none hover:border-white/25 focus:border-blue-500/70 ${override ? 'border-blue-500/50 text-blue-300' : 'border-white/10 text-white/70'}`}
+      value={override ?? ''}
+      onChange={(e) => onChange(e.target.value || null)}
+      title="Formato desta faixa"
+    >
+      <option value="">{current ? formatLabel(current) : 'auto'}</option>
+      {groups.dubbed.length === 0 ? (
+        groups.original.map(option)
+      ) : (
+        <>
+          <optgroup label="Original">{groups.original.map(option)}</optgroup>
+          {groups.dubbed.map((g) => (
+            <optgroup key={g.language} label={`Dublado: ${g.language}`}>
+              {g.formats.map(option)}
+            </optgroup>
+          ))}
+        </>
+      )}
+    </select>
+  )
+}
+
 export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, total, numberLabel }: Props) {
   // seletores por faixa: só a linha afetada re-renderiza
   const t = usePlaylist((s) => s.tracks[rowId])
@@ -222,19 +259,12 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
             ⇄ substituir
           </button>
         ) : t.formats.length > 0 ? (
-          <select
-            className={`w-full rounded-md border bg-[#0f1318] px-1.5 py-1 text-[11px] outline-none hover:border-white/25 focus:border-blue-500/70 ${override ? 'border-blue-500/50 text-blue-300' : 'border-white/10 text-white/70'}`}
-            value={override ?? ''}
-            onChange={(e) => setFormatOverride(rowId, e.target.value || null)}
-            title="Formato desta faixa"
-          >
-            <option value="">{fmt ? formatLabel(fmt) : 'auto'}</option>
-            {t.formats.map((f) => (
-              <option key={f.formatId} value={f.formatId}>
-                {formatLabel(f)} · {f.ext}
-              </option>
-            ))}
-          </select>
+          <FormatSelect
+            formats={t.formats}
+            current={fmt}
+            override={override}
+            onChange={(id) => setFormatOverride(rowId, id)}
+          />
         ) : (
           <span className="text-white/20">—</span>
         )}

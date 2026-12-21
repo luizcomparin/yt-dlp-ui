@@ -61,6 +61,25 @@ describe('parseEnrichInfo', () => {
     expect(r.formats.find((f) => f.formatId === '251-drc')?.drc).toBe(true)
   })
 
+  it('marca faixas originais em vídeo com dublagem automática', () => {
+    const r = parseEnrichInfo({
+      id: 'RsQTY9VLGPs', duration: 787, format_id: '251-20', ext: 'webm', acodec: 'opus', abr: 137.045,
+      language: 'en-US', format_note: 'English (US) original (default), medium',
+      formats: [
+        { format_id: '139-0', ext: 'm4a', acodec: 'mp4a.40.5', vcodec: 'none', abr: 48.79, language: 'ar', format_note: 'Arabic, low' },
+        { format_id: '251-19', ext: 'webm', acodec: 'opus', vcodec: 'none', abr: 152.7, language: 'ta', format_note: 'Tamil, medium' },
+        { format_id: '251-drc', ext: 'webm', acodec: 'opus', vcodec: 'none', abr: 137.1, language: 'en-US', format_note: 'English (US) original (default), medium, DRC' },
+        { format_id: '251-20', ext: 'webm', acodec: 'opus', vcodec: 'none', abr: 137.045, language: 'en-US', format_note: 'English (US) original (default), medium' }
+      ]
+    })!
+    expect(r.bestFormat?.original).toBe(true)
+    expect(r.formats.filter((f) => f.original).map((f) => f.formatId)).toEqual(['251-drc', '251-20'])
+  })
+
+  it('vídeo comum: todos os formatos são originais', () => {
+    expect(parseEnrichInfo(real)!.formats.every((f) => f.original)).toBe(true)
+  })
+
   it('estima tamanho por bitrate × duração quando falta filesize', () => {
     const r = parseEnrichInfo({ id: 'x', duration: 100, format_id: '251', ext: 'webm', acodec: 'opus', abr: 128 })!
     expect(r.sizeBytes).toBe(1600000)

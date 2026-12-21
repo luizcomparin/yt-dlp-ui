@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { AudioFormat, Track } from './ipc'
-import { applyCustomOrder, CUSTOM_SORT_ID, filterTracks, formatLabel, formatSelector, moveToPosition, needsReplacement, numberPrefix, orderTracks, pickFormat, sortTracks } from './tracks'
+import { applyCustomOrder, audioLanguageName, CUSTOM_SORT_ID, filterTracks, formatLabel, formatSelector, groupFormats, markOriginal, moveToPosition, needsReplacement, numberPrefix, orderTracks, pickFormat, sortTracks } from './tracks'
 
 const fmt = (formatId: string, ext: string, acodec: string, abr: number, extra: Partial<AudioFormat> = {}): AudioFormat => ({
-  formatId, ext, acodec, abr, asr: 48000, filesize: abr * 1000, filesizeIsEstimate: false, note: null, language: null, drc: false, ...extra
+  formatId, ext, acodec, abr, asr: 48000, filesize: abr * 1000, filesizeIsEstimate: false, note: null, language: null, drc: false, original: true, ...extra
 })
 const F251 = fmt('251', 'webm', 'opus', 137)
 const F140 = fmt('140', 'm4a', 'mp4a.40.2', 129)
@@ -108,6 +108,57 @@ describe('pickFormat / formatSelector', () => {
   it('rótulo', () => {
     expect(formatLabel(F140)).toBe('aac 129k')
     expect(formatLabel(F251DRC)).toBe('opus 150k (drc)')
+  })
+})
+
+describe('dublagem automática (várias faixas de áudio)', () => {
+  // recorte real (RsQTY9VLGPs): 20 dublagens + original em inglês; dublagens com bitrate maior
+  const dub = (id: string, ext: string, acodec: string, abr: number, lang: string, note: string): AudioFormat =>
+    fmt(id, ext, acodec, abr, { language: lang, note, original: false })
+  const ORIG251 = fmt('251-20', 'webm', 'opus', 137, { language: 'en-US', note: 'English (US) original (default), medium' })
+  const ORIG140 = fmt('140-20', 'm4a', 'mp4a.40.2', 129, { language: 'en-US', note: 'English (US) original (default), medium' })
+  const formats = [
+    dub('139-14', 'm4a', 'mp4a.40.5', 49, 'pt-BR', 'Portuguese (BR), low'),
+    dub('251-19', 'webm', 'opus', 152, 'ta', 'Tamil, medium'),
+    dub('140-0', 'm4a', 'mp4a.40.2', 130, 'ar', 'Arabic, medium'),
+    dub('251-0', 'webm', 'opus', 122, 'pt-BR', 'Portuguese (BR), medium'),
+    ORIG140,
+    ORIG251
+  ]
+  const t = track(1, { bestFormat: ORIG251, formats })
+
+  it('pickFormat ignora dublagens mesmo com bitrate maior', () => {
+    expect(pickFormat(t, 'opus')?.formatId).toBe('251-20')
+    expect(pickFormat(t, 'm4a')?.formatId).toBe('140-20')
+  })
+  it('escolha manual de uma dublagem é respeitada', () => {
+    expect(pickFormat(t, 'opus', '251-0')?.formatId).toBe('251-0')
+  })
+  it('groupFormats: originais primeiro, dublagens por idioma em ordem alfabética', () => {
+    const g = groupFormats(formats)
+    expect(g.original.map((f) => f.formatId)).toEqual(['140-20', '251-20'])
+    expect(g.dubbed.map((d) => d.language)).toEqual(['Arabic', 'Portuguese (BR)', 'Tamil'])
+    expect(g.dubbed[1].formats.map((f) => f.formatId)).toEqual(['139-14', '251-0'])
+  })
+  it('vídeo comum: nenhum grupo de dublagem', () => {
+    expect(groupFormats([F140, F251]).dubbed).toEqual([])
+  })
+  it('nome do idioma vem do note; sem note, do código', () => {
+    expect(audioLanguageName(formats[0])).toBe('Portuguese (BR)')
+    expect(audioLanguageName(fmt('x', 'webm', 'opus', 1, { language: 'ja' }))).toBe('ja')
+  })
+  it('markOriginal: usa a marca "original" do note quando existe', () => {
+    const raw = [
+      { note: 'Arabic, low', language: 'ar' },
+      { note: 'English (US) original (default), low', language: 'en-US' },
+      { note: 'English (US) descriptive, low', language: 'en-US' }
+    ]
+    expect(markOriginal(raw, 'en-US').map((f) => f.original)).toEqual([false, true, false])
+  })
+  it('markOriginal: sem marca, compara com o idioma do bestaudio; sem idioma, tudo é original', () => {
+    const raw = [{ note: 'medium', language: 'en' }, { note: 'medium', language: 'fr' }, { note: 'low', language: null }]
+    expect(markOriginal(raw, 'en').map((f) => f.original)).toEqual([true, false, true])
+    expect(markOriginal(raw, null).map((f) => f.original)).toEqual([true, true, true])
   })
 })
 

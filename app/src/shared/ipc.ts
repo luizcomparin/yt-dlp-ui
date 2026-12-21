@@ -264,6 +264,11 @@ export interface AudioFormat {
   language: string | null
   /** Dynamic Range Compression (versões "-drc" do YouTube). */
   drc: boolean
+  /**
+   * Faixa no idioma original. Vídeos com dublagem automática trazem uma faixa de áudio por
+   * idioma (ids "251-0", "251-1"…); só as originais entram na escolha automática.
+   */
+  original: boolean
 }
 
 export interface Track {
