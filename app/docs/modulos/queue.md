@@ -57,25 +57,24 @@ Toda falha (`retry`, `rate-limit`, `error`) é registrada no [log de erros](erro
 ## Posição de cada item
 Cada item da fila mostra, antes do título, **o mesmo "#" da tabela da playlist** quando a playlist do job está carregada (inclusive para faixas substituídas, pelo vídeo efetivo). Sem a playlist carregada, ou num vídeo avulso, mostra a posição na fila, em itálico. A dica ao passar o mouse diz qual dos dois é.
 
-## Mostrar/ocultar e ordenar (painel da fila)
-Lógica pura em `src/renderer/src/lib/queueView.ts` (testes em `queueView.test.ts`). A escolha fica lembrada (`localStorage`: `queue.filter`, `queue.sort`).
+## Seções e ordenação (painel da fila)
+Lógica pura em `src/renderer/src/lib/queueView.ts` (testes em `queueView.test.ts`). As escolhas ficam lembradas (`localStorage`: `queue.sections`, `queue.sort`). Decisão na [ADR 0009](../decisoes/0009-fila-em-secoes.md) (antes eram abas de filtro, [ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md)).
 
-- **Abas de filtro:** "Tudo · Baixando · Na fila · (Pausados) · Concluídos · Erros", cada uma com a contagem. Uma aba por vez (antes eram contadores que ocultavam grupos combináveis; a [ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md) trocou pelo padrão de abas).
+- **Seções por status**, cada uma com cabeçalho clicável (seta, nome e contagem): **Baixando · Na fila · (Pausados) · Erros · Concluídos**.
   - "Concluídos" inclui os já existentes (`skipped`). "Pausados" só aparece quando há algum.
-  - Aba vazia mostra "mostrar tudo".
+  - **Abrir/fechar:** sem escolha do usuário, seção com itens fica aberta e seção vazia fica fechada. A escolha é lembrada; quando a seção esvazia, ela volta ao padrão (fechada) e reabre sozinha quando receber itens. Uma seção vazia aberta pelo usuário mostra "Nada aqui."
+  - **Ações no cabeçalho:** "Tentar todas" (Erros) e "Limpar" (Concluídos).
+  - Tudo é uma lista virtualizada só (cabeçalhos + itens, `buildItems`), então continua leve com centenas de itens.
 - **Velocidade total** (soma dos downloads em andamento) ao lado do título "Fila".
 - **Itens:** o que está baixando vira um card com barra de progresso, velocidade e tempo restante; erro vira um card vermelho com a mensagem, **Tentar de novo**, "substituir" e "detalhes" (mensagem completa e comando); na fila, pausado e concluído ocupam uma linha só, com o botão de remover sempre visível; concluídos também mostram pasta e comando, e na fila/pausado mostram pausar/retomar, pasta e comando ao passar o mouse (no lugar do status). A lista continua virtualizada, agora com a altura de cada item medida (`measureElement`).
-- **Ordenar** (empates mantêm a ordem da fila):
+- **Ordenar** vale dentro de cada seção (empates mantêm a ordem da fila). "Erros primeiro" e "Pendentes primeiro" saíram, porque as seções já separam; um valor antigo lembrado volta para "Ordem da fila" (`normalizeSort`).
 
   | Opção | Critério |
   |---|---|
   | Ordem da fila | `position` |
   | Término: mais recente / mais antigo | `finishedAt` (concluídos e erros); itens sem término no fim |
-  | Erros primeiro | erro → baixando → na fila → pausados → concluídos |
-  | Pendentes primeiro | baixando → na fila → pausados → erros → concluídos |
 
-- **"tentar todas":** aparece quando há erros visíveis.
-- **"limpar concluídos":** continua sendo a ação que **remove** os concluídos da lista.
+- **"Limpar"** (Concluídos) continua sendo a ação que **remove** os concluídos da lista.
 
 ## Pausar / retomar / remover
 - **Pausar uma faixa:** mata a árvore do processo (`taskkill /T /F`). O `.part` fica no disco.

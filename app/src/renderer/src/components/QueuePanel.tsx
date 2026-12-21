@@ -1,11 +1,23 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import type { JobStatus } from '@shared/ipc'
+import type { JobStatus, QueueJob } from '@shared/ipc'
 import { useQueue } from '@renderer/store/queue'
 import { playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { usePersistentState } from '@renderer/lib/usePersistentState'
 import { formatBytes, formatEta } from '@renderer/lib/format'
-import { countByGroup, QUEUE_GROUPS, QUEUE_SORTS, viewJobs, type QueueGroup, type QueueSort } from '@renderer/lib/queueView'
+import {
+  buildItems,
+  countByGroup,
+  isOpen,
+  normalizeSort,
+  QUEUE_GROUPS,
+  QUEUE_SORTS,
+  resetEmptied,
+  type QueueGroup,
+  type QueueItem,
+  type QueueSort,
+  type SectionOverride
+} from '@renderer/lib/queueView'
 import { Icon, ui } from './ui'
 
 export const JOB_STATUS: Record<JobStatus, { label: string; cls: string }> = {
@@ -201,38 +213,75 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
   )
 })
 
-type QueueFilter = 'all' | QueueGroup
+
+/** Altura estimada de cada item da lista (a real é medida). */
+const estimateItem = (item: QueueItem | undefined, jobs: Record<string, QueueJob>): number =>
+  !item ? 34 : item.kind === 'header' ? 34 : item.kind === 'empty' ? 28 : estimateHeight(jobs[item.id]?.status)
+
+const itemKey = (item: QueueItem): string => (item.kind === 'job' ? item.id : `${item.kind}:${item.group}`)
+
+/** Cabeçalho de uma seção (clicável para abrir/fechar), com a ação da seção à direita. */
+function SectionHeader({ group, count, open, onToggle }: { group: QueueGroup; count: number; open: boolean; onToggle: () => void }) {
+  const g = QUEUE_GROUPS.find((x) => x.id === group)!
+  return (
+    <div className="flex h-8.5 items-center gap-1 px-2.5">
+      <button
+        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs font-semibold text-white/80 hover:bg-white/5 hover:text-white"
+        onClick={onToggle}
+        aria-expanded={open}
+        title={open ? 'Recolher' : 'Expandir'}
+      >
+        <Icon name="chevronRight" size={13} className={`shrink-0 text-white/40 transition-transform ${open ? 'rotate-90' : ''}`} />
+        <span className="truncate">{g.label}</span>
+        <span className={`font-normal tabular-nums ${count > 0 ? g.cls : 'text-white/30'}`}>{count}</span>
+      </button>
+      {group === 'error' && count > 0 && (
+        <button className={ui.ghost} onClick={() => void window.api.queue.retryFailed()} title="Recoloca todas as falhas na fila, cada uma na sua posição">
+          Tentar todas
+        </button>
+      )}
+      {group === 'done' && count > 0 && (
+        <button className={ui.ghost} onClick={() => void window.api.queue.clearFinished()} title="Remove os concluídos da lista (os arquivos ficam)">
+          Limpar
+        </button>
+      )}
+    </div>
+  )
+}
 
 export function QueuePanel() {
   const allOrder = useQueue((s) => s.order)
   const jobs = useQueue((s) => s.jobs)
   const state = useQueue((s) => s.state)
-  // aba de filtro e ordenação — lembradas entre aberturas do app
-  const [filter, setFilter] = usePersistentState<QueueFilter>('queue.filter', 'all')
-  const [sort, setSort] = usePersistentState<QueueSort>('queue.sort', 'queue')
-  const hidden = useMemo(() => new Set(filter === 'all' ? [] : QUEUE_GROUPS.map((g) => g.id).filter((g) => g !== filter)), [filter])
+  // ordenação e seções abertas/fechadas — lembradas entre aberturas do app
+  const [storedSort, setSort] = usePersistentState<QueueSort>('queue.sort', 'queue')
+  const sort = normalizeSort(storedSort)
+  const [override, setOverride] = usePersistentState<SectionOverride>('queue.sections', {})
   const allJobs = useMemo(() => allOrder.map((id) => jobs[id]).filter(Boolean), [allOrder, jobs])
   const counts = useMemo(() => countByGroup(allJobs), [allJobs])
-  const order = useMemo(() => viewJobs(allJobs, hidden, sort).map((j) => j.id), [allJobs, hidden, sort])
+  // seção que esvaziou volta ao padrão (fechada), mesmo que o usuário a tivesse aberto/fechado
+  const prevCounts = useRef(counts)
+  useEffect(() => {
+    const next = resetEmptied(override, prevCounts.current, counts)
+    prevCounts.current = counts
+    if (next !== override) setOverride(next)
+  }, [counts, override, setOverride])
+  const items = useMemo(() => buildItems(allJobs, sort, override), [allJobs, sort, override])
+  const toggle = (g: QueueGroup): void => setOverride({ ...override, [g]: !isOpen(override, g, counts[g]) })
   // velocidade somada dos downloads em andamento
   const speed = useMemo(() => allJobs.reduce((sum, j) => sum + (j.status === 'running' ? (j.progress?.speed ?? 0) : 0), 0), [allJobs])
   const countdown = useCountdown(state?.cooldownUntil ?? null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const virtualizer = useVirtualizer({
-    count: order.length,
+    count: items.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (i) => estimateHeight(jobs[order[i]]?.status),
+    estimateSize: (i) => estimateItem(items[i], jobs),
     overscan: 6,
-    getItemKey: (i) => order[i]
+    getItemKey: (i) => itemKey(items[i])
   })
 
   const c = state?.counts
   const pending = c ? c.queued + c.running : 0
-  const finished = c ? c.done + c.skipped : 0
-  const tabs: Array<{ id: QueueFilter; label: string; count: number }> = [
-    { id: 'all', label: 'Tudo', count: allJobs.length },
-    ...QUEUE_GROUPS.filter((g) => g.id !== 'paused' || counts.paused > 0).map((g) => ({ id: g.id as QueueFilter, label: g.label, count: counts[g.id] }))
-  ]
 
   return (
     <div className="flex h-full flex-col">
@@ -251,72 +300,45 @@ export function QueuePanel() {
             </button>
           )}
         </div>
-        {/* abas de filtro por status */}
-        <div className="flex flex-wrap gap-1">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] first-letter:uppercase ${
-                filter === t.id ? 'border-white/20 bg-white/10 font-semibold text-white' : 'border-white/10 text-white/60 hover:bg-white/5 hover:text-white'
-              }`}
-              onClick={() => setFilter(t.id)}
-              aria-pressed={filter === t.id}
-            >
-              {t.label}{' '}
-              <span className={`font-normal tabular-nums ${t.id === 'error' && t.count > 0 ? 'text-rose-300' : t.id === 'done' ? 'text-emerald-400' : 'text-white/40'}`}>{t.count}</span>
-            </button>
-          ))}
-        </div>
         {state?.cooldownUntil && (
           <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-200">
             O YouTube limitou as requisições. Retomando em <b>{countdown}</b> (ou clique em retomar).
           </div>
         )}
         {state?.paused && pending > 0 && !state.cooldownUntil && <div className="text-xs text-amber-300/80">Fila pausada.</div>}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <select className={ui.field} value={sort} onChange={(e) => setSort(e.target.value as QueueSort)} aria-label="Ordenar a fila">
+        <div className="flex items-center gap-2 text-xs">
+          <select className={ui.field} value={sort} onChange={(e) => setSort(e.target.value as QueueSort)} aria-label="Ordenar dentro de cada seção">
             {QUEUE_SORTS.map((o) => (
               <option key={o.id} value={o.id}>{o.label}</option>
             ))}
           </select>
-          <span className="flex-1" />
-          {counts.error > 0 && (filter === 'all' || filter === 'error') && (
-            <button className={ui.ghost} onClick={() => void window.api.queue.retryFailed()} title="Recoloca todas as falhas na fila, cada uma na sua posição">
-              Tentar todas
-            </button>
-          )}
-          {finished > 0 && (
-            <button className={ui.ghost} onClick={() => void window.api.queue.clearFinished()}>
-              Limpar concluídos
-            </button>
-          )}
         </div>
       </div>
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto py-1.5">
-        {order.length === 0 ? (
-          <div className="p-3 text-xs text-white/40">
-            {allOrder.length === 0 ? (
-              'Nenhum download na fila.'
-            ) : (
-              <>
-                Nada nesta aba.{' '}
-                <button className="text-blue-400 hover:underline" onClick={() => setFilter('all')}>mostrar tudo</button>
-              </>
-            )}
-          </div>
+        {allOrder.length === 0 ? (
+          <div className="p-3 text-xs text-white/40">Nenhum download na fila.</div>
         ) : (
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-            {virtualizer.getVirtualItems().map((v) => (
-              <div
-                key={v.key}
-                data-index={v.index}
-                ref={virtualizer.measureElement}
-                style={{ position: 'absolute', top: 0, left: 0, right: 0, transform: `translateY(${v.start}px)` }}
-              >
-                <QueueRow id={order[v.index]} />
-              </div>
-            ))}
+            {virtualizer.getVirtualItems().map((v) => {
+              const item = items[v.index]
+              return (
+                <div
+                  key={v.key}
+                  data-index={v.index}
+                  ref={virtualizer.measureElement}
+                  style={{ position: 'absolute', top: 0, left: 0, right: 0, transform: `translateY(${v.start}px)` }}
+                >
+                  {item.kind === 'header' ? (
+                    <SectionHeader group={item.group} count={item.count} open={item.open} onToggle={() => toggle(item.group)} />
+                  ) : item.kind === 'empty' ? (
+                    <div className="h-7 px-9 text-[11px] leading-7 text-white/30">Nada aqui.</div>
+                  ) : (
+                    <QueueRow id={item.id} />
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
       </div>
