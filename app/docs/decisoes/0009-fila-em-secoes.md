@@ -9,7 +9,7 @@ Desde a ADR 0007, o painel da fila tinha abas de filtro (Tudo · Baixando · Na 
 ## Opções
 | Opção | Prós | Contras |
 |---|---|---|
-| **Uma lista virtualizada com cabeçalhos de seção** | Continua leve com 600+ itens; um único scroll | Cabeçalhos não ficam fixos no topo ao rolar |
+| **Uma lista virtualizada com cabeçalhos de seção** | Continua leve com 600+ itens; um único scroll | `position: sticky` não funciona nos cabeçalhos (saem do DOM ao rolar); o fixo no topo é uma cópia sobreposta (v0.7.1) |
 | Um virtualizador por seção | Cada seção independente | Vários scrolls ou alturas fixas por seção; complexo |
 | Seções sem virtualização | Simples | 600+ linhas renderizadas de uma vez |
 | Manter abas e só agrupar a aba "Tudo" | Mudança menor | Duas formas de filtrar a mesma coisa |

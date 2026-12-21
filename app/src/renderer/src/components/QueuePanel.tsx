@@ -16,6 +16,7 @@ import {
   type QueueGroup,
   type QueueItem,
   type QueueSort,
+  stickyHeader,
   type SectionOverride
 } from '@renderer/lib/queueView'
 import { Icon, ui } from './ui'
@@ -214,9 +215,14 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
 })
 
 
+/** Altura do cabeçalho de seção (h-8.5), usada também pelo cabeçalho fixo. */
+const HEADER_H = 34
+/** Espaço antes e depois da lista (dentro do virtualizador, para as posições incluírem). */
+const LIST_PAD = 6
+
 /** Altura estimada de cada item da lista (a real é medida). */
 const estimateItem = (item: QueueItem | undefined, jobs: Record<string, QueueJob>): number =>
-  !item ? 34 : item.kind === 'header' ? 34 : item.kind === 'empty' ? 28 : estimateHeight(jobs[item.id]?.status)
+  !item ? 34 : item.kind === 'header' ? HEADER_H : item.kind === 'empty' ? 28 : estimateHeight(jobs[item.id]?.status)
 
 const itemKey = (item: QueueItem): string => (item.kind === 'job' ? item.id : `${item.kind}:${item.group}`)
 
@@ -277,8 +283,19 @@ export function QueuePanel() {
     getScrollElement: () => scrollRef.current,
     estimateSize: (i) => estimateItem(items[i], jobs),
     overscan: 6,
+    paddingStart: LIST_PAD,
+    paddingEnd: LIST_PAD,
     getItemKey: (i) => itemKey(items[i])
   })
+  const virtualItems = virtualizer.getVirtualItems() // também atualiza measurementsCache para as posições abaixo
+  // cabeçalho fixo no topo: o da seção que está passando pelo topo da lista
+  const headerIdx = useMemo(() => items.flatMap((it, i) => (it.kind === 'header' ? [i] : [])), [items])
+  const sticky = stickyHeader(
+    headerIdx.map((i) => ({ index: i, start: virtualizer.measurementsCache[i]?.start ?? 0 })),
+    virtualizer.scrollOffset ?? 0,
+    HEADER_H
+  )
+  const stickyItem = sticky ? items[sticky.index] : undefined
 
   const c = state?.counts
   const pending = c ? c.queued + c.running : 0
@@ -315,12 +332,29 @@ export function QueuePanel() {
         </div>
       </div>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto py-1.5">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
         {allOrder.length === 0 ? (
           <div className="p-3 text-xs text-white/40">Nenhum download na fila.</div>
         ) : (
+          <>
+          {sticky && stickyItem?.kind === 'header' && (
+            <div className="sticky top-0 z-10 h-0">
+              <div className="border-b border-white/10 bg-[#0e1116] shadow-md shadow-black/30" style={{ transform: `translateY(${sticky.offset}px)` }}>
+                <SectionHeader
+                  group={stickyItem.group}
+                  count={stickyItem.count}
+                  open={stickyItem.open}
+                  onToggle={() => {
+                    // recolher pelo cabeçalho fixo: volta a rolagem para a seção, senão o usuário cai noutra parte da lista
+                    toggle(stickyItem.group)
+                    virtualizer.scrollToIndex(sticky.index, { align: 'start' })
+                  }}
+                />
+              </div>
+            </div>
+          )}
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-            {virtualizer.getVirtualItems().map((v) => {
+            {virtualItems.map((v) => {
               const item = items[v.index]
               return (
                 <div
@@ -340,6 +374,7 @@ export function QueuePanel() {
               )
             })}
           </div>
+          </>
         )}
       </div>
     </div>
