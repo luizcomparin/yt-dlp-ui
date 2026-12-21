@@ -338,12 +338,19 @@ export type PlaylistEvent =
   | { loadId: string; type: 'listed'; videoIds: string[] }
   | { loadId: string; type: 'enrich-progress'; done: number; total: number }
   | { loadId: string; type: 'enriched' }
-  | { loadId: string; type: 'warning'; message: string }
-  | { loadId: string; type: 'error'; message: string }
+  /** `technical`: aviso bruto do yt-dlp (vai para "detalhes técnicos", recolhido). */
+  | { loadId: string; type: 'warning'; message: string; technical?: boolean }
+  /** `message`: texto curto para a UI; `detail`: texto bruto do yt-dlp (detalhes técnicos). */
+  | { loadId: string; type: 'error'; message: string; detail?: string }
 
 export interface PlaylistLoadOptions {
   /** Ignora o cache e re-enriquece todas as faixas. */
   refresh?: boolean
+  /**
+   * Só o cache, sem consultar o YouTube (restaurar a sessão ao abrir o app).
+   * Se o link não tiver nada no cache, carrega normalmente.
+   */
+  cacheOnly?: boolean
 }
 
 // ---------- log de erros (fase 5) ----------

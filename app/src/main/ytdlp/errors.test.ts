@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyError, splitVideoError } from './errors'
+import { classifyError, loadErrorMessage, RATE_LIMIT_MESSAGE, splitVideoError } from './errors'
 
 describe('splitVideoError', () => {
   it('extrai o id (formato real do yt-dlp)', () => {
@@ -46,5 +46,18 @@ describe('classifyError', () => {
       availability: 'unavailable',
       reason: 'bloqueado por reivindicação de direitos (gravadora)'
     })
+  })
+})
+
+describe('loadErrorMessage', () => {
+  it('bloqueio (mensagem real com id) → texto amigável, sem o texto bruto', () => {
+    const raw = "[youtube] RsQTY9VLGPs: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication."
+    expect(loadErrorMessage(raw)).toBe(RATE_LIMIT_MESSAGE)
+  })
+  it('outros erros → motivo curto', () => {
+    expect(loadErrorMessage('[youtube] aaaaaaaaaaa: This video is unavailable')).toBe('Não foi possível carregar: vídeo indisponível.')
+  })
+  it('sem erro do yt-dlp → nenhum vídeo', () => {
+    expect(loadErrorMessage(null)).toBe('Nenhum vídeo encontrado nesse link.')
   })
 })

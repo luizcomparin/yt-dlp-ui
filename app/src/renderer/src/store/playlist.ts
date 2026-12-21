@@ -14,6 +14,8 @@ interface PendingLoad {
   refresh: boolean
   /** Automático (restaurar sessão, retomar, "atualizar tudo"): não limpa busca, avisos nem ordem. */
   quiet: boolean
+  /** Só o cache, sem consultar o YouTube (restaurar sessão). */
+  cacheOnly?: boolean
 }
 
 interface PlaylistState {
@@ -37,6 +39,8 @@ interface PlaylistState {
   status: 'idle' | 'listing' | 'enriching' | 'ready' | 'error'
   enrich: { done: number; total: number } | null
   warnings: string[]
+  /** Texto técnico (bruto do yt-dlp): erro original e avisos. Fica recolhido na UI. */
+  details: string[]
   error: string | null
 
   // ---- visão (fase 3) ----
@@ -61,7 +65,7 @@ interface PlaylistState {
 
   /** Adiciona o link à lista (ou atualiza, se já estiver nela). Com outro carregando, entra na espera. */
   load(url: string, refresh?: boolean): Promise<void>
-  /** Restaura a sessão: carrega os links em sequência, sem limpar busca/ordem restauradas. */
+  /** Restaura a sessão: carrega os links em sequência, só do cache, sem limpar busca/ordem restauradas. */
   restore(urls: string[]): void
   /** Recarrega todas as fontes ignorando o cache. */
   refreshAll(): void
@@ -146,7 +150,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
   }
 
   /** `chained` = veio da espera: mantém avisos/erros dos links anteriores na tela. */
-  const start = async ({ url, refresh, quiet }: PendingLoad, chained = false): Promise<void> => {
+  const start = async ({ url, refresh, quiet, cacheOnly }: PendingLoad, chained = false): Promise<void> => {
     const s = get()
     const existing = s.sources.some((x) => x.url === url)
     const first = s.sources.length === 0
@@ -154,7 +158,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     const saved = existing ? null : savedSelection(url)
     set({
       loadingUrl: url, loadingRefresh: refresh, status: 'listing', enrich: null, loadId: null,
-      ...(chained ? {} : { warnings: [], error: null }),
+      ...(chained ? {} : { warnings: [], details: [], error: null }),
       ...(existing
         ? {}
         : {
@@ -177,7 +181,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     await get().refreshFolder(outputDir)
     if (get().loadingUrl !== url) return // parado enquanto lia a pasta
     try {
-      const { loadId } = await window.api.playlist.load(url, { refresh })
+      const { loadId } = await window.api.playlist.load(url, { refresh, cacheOnly })
       if (dead.has(loadId) || get().loadingUrl !== url) return
       // eventos podem ter chegado antes do invoke retornar: adota o loadId deles se já existir
       if (!get().loadId) set({ loadId })
@@ -199,6 +203,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
   status: 'idle',
   enrich: null,
   warnings: [],
+  details: [],
   error: null,
   sortId: SORT_PRESETS[0].id,
   customOrder: null,
@@ -231,8 +236,9 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
   restore: (urls) => {
     const [first, ...rest] = urls
     if (!first) return
-    set({ pending: rest.map((url) => ({ url, refresh: false, quiet: true })) })
-    void start({ url: first, refresh: false, quiet: true })
+    // só do cache: abrir o app não consulta o YouTube (evita bloqueio); "Carregar"/"atualizar tudo" atualizam
+    set({ pending: rest.map((url) => ({ url, refresh: false, quiet: true, cacheOnly: true })) })
+    void start({ url: first, refresh: false, quiet: true, cacheOnly: true })
   },
 
   refreshAll: () => {
@@ -266,7 +272,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
         customOrder: s.customOrder?.filter((id) => !gone.has(id)) ?? null
       }
     })
-    if (!get().loadingUrl) finish(get().sources.length ? {} : { status: 'idle', error: null, warnings: [] })
+    if (!get().loadingUrl) finish(get().sources.length ? {} : { status: 'idle', error: null, warnings: [], details: [] })
   },
 
   clear: async () => {
@@ -275,7 +281,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     set((s) => ({
       ...withSources([]),
       rowSource: {}, tracks: {}, order: [], selected: {}, formatOverride: {}, customOrder: null, lastClicked: null,
-      status: 'idle', enrich: null, warnings: [], error: null, filterText: '',
+      status: 'idle', enrich: null, warnings: [], details: [], error: null, filterText: '',
       ...(s.sortId === CUSTOM_SORT_ID ? { sortId: SORT_PRESETS[0].id } : {})
     }))
   },
@@ -288,7 +294,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     if (e.type === 'enriched') return finish({})
     if (e.type === 'error') {
       const label = s0.sources.length > 1 ? `${s0.sources.find((x) => x.url === s0.loadingUrl)?.playlist?.title ?? s0.loadingUrl}: ` : ''
-      return finish({ status: 'error', error: label + e.message })
+      return finish({ status: 'error', error: label + e.message, ...(e.detail ? { details: [...s0.details, e.detail] } : {}) })
     }
     set((s) => {
       const base = s.loadId ? {} : { loadId: e.loadId }
@@ -339,7 +345,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
         case 'enrich-progress':
           return { ...base, enrich: { done: e.done, total: e.total }, status: 'enriching' }
         case 'warning':
-          return { ...base, warnings: [...s.warnings, e.message] }
+          return e.technical ? { ...base, details: [...s.details, e.message] } : { ...base, warnings: [...s.warnings, e.message] }
       }
     })
   },

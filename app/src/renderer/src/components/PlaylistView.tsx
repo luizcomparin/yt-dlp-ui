@@ -6,7 +6,9 @@ import { useSettings } from '@renderer/store/settings'
 import { useQueue } from '@renderer/store/queue'
 import { useErrorVideoIds, useOrderedTracks, useSelectionSummary, useVisibleTracks, writeCurrentM3u } from '@renderer/store/useVisibleTracks'
 import { formatBytes, formatDuration } from '@renderer/lib/format'
+import { useDelayed } from '@renderer/lib/useDelayed'
 import { TrackTable } from './TrackTable'
+import { Spinner } from './Spinner'
 import { ReplaceDialog } from './ReplaceDialog'
 
 const control = 'rounded border border-white/10 bg-[#1a1d23] px-2 py-1 text-xs outline-none focus:border-sky-500'
@@ -18,6 +20,21 @@ const AUDIO_OPTIONS: Array<{ value: AudioPreference; label: string }> = [
   { value: 'm4a', label: 'AAC (.m4a)' }
 ]
 
+/** Texto bruto do yt-dlp (erro original e avisos), recolhido para não poluir a tela. */
+function TechDetails({ details }: { details: string[] }) {
+  if (!details.length) return null
+  return (
+    <details className="mt-2 text-xs text-white/50">
+      <summary className="cursor-pointer select-none hover:text-white/70">detalhes técnicos ({details.length})</summary>
+      <div className="mt-1 max-h-40 space-y-1 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 font-mono text-[11px] select-text">
+        {details.map((d, i) => (
+          <div key={i}>{d}</div>
+        ))}
+      </div>
+    </details>
+  )
+}
+
 export function PlaylistView() {
   const playlist = usePlaylist((s) => s.playlist)
   const order = usePlaylist((s) => s.order)
@@ -26,6 +43,10 @@ export function PlaylistView() {
   const enrich = usePlaylist((s) => s.enrich)
   const warnings = usePlaylist((s) => s.warnings)
   const error = usePlaylist((s) => s.error)
+  const details = usePlaylist((s) => s.details)
+  // indicadores só depois de ~300 ms: restaurar do cache é instantâneo e não deve piscar nada
+  const showSpinner = useDelayed(usePlaylist((s) => !!s.loadingUrl))
+  const showSkeleton = useDelayed(status === 'listing')
   const sources = usePlaylist((s) => s.sources)
   const loadingUrl = usePlaylist((s) => s.loadingUrl)
   const pendingCount = usePlaylist((s) => s.pending.length)
@@ -156,7 +177,10 @@ export function PlaylistView() {
   if (status === 'error' && order.length === 0) {
     return (
       <div className="flex h-full items-center justify-center p-6">
-        <div className="max-w-lg rounded-lg border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">{error}</div>
+        <div className="max-w-lg rounded-lg border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
+          {error}
+          <TechDetails details={details} />
+        </div>
       </div>
     )
   }
@@ -176,7 +200,9 @@ export function PlaylistView() {
             <div className="truncate text-sm font-semibold">
               {multi ? `${sources.length} links na lista` : (playlist?.title ?? (status === 'listing' ? 'Carregando…' : '—'))}
             </div>
-            <div className="text-xs text-white/40">
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-white/40">
+              {showSpinner && <Spinner />}
+              <span className="truncate">
               {!multi && playlist?.channel && `${playlist.channel} · `}
               {order.length} faixas
               {stats.downloaded > 0 && ` · ${stats.downloaded} já baixadas`}
@@ -186,6 +212,7 @@ export function PlaylistView() {
               {status === 'listing' && (multi && loadingSource?.playlist ? ` · listando ${loadingSource.playlist.title}…` : ' · listando…')}
               {enrich && status === 'enriching' && ` · buscando detalhes ${enrich.done}/${enrich.total}`}
               {pendingCount > 0 && ` · ${pendingCount} ${pendingCount === 1 ? 'link aguardando' : 'links aguardando'}`}
+              </span>
             </div>
           </div>
           {busy ? (
@@ -229,6 +256,7 @@ export function PlaylistView() {
         {warnings.map((w, i) => (
           <div key={i} className="mt-1 text-xs text-amber-300/80">⚠ {w}</div>
         ))}
+        <TechDetails details={details} />
       </div>
 
       {/* barra de ferramentas: busca, ordenação, filtros, formato */}
@@ -288,7 +316,7 @@ export function PlaylistView() {
         )}
       </div>
 
-      <TrackTable tracks={visible} positions={positions} total={ordered.length} numberLabels={numberLabels} />
+      <TrackTable tracks={visible} positions={positions} total={ordered.length} numberLabels={numberLabels} loading={showSkeleton} />
 
       {replacing && <ReplaceDialog rowId={replacing} onClose={() => setReplacing(null)} />}
 

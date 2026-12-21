@@ -55,6 +55,17 @@ export function classifyError(message: string): ClassifiedError {
   return { kind: 'unknown', availability: 'unavailable', transient: false, reason: 'erro desconhecido', message }
 }
 
+/** Texto para a UI quando o YouTube bloqueia temporariamente (429 / "not a bot"). */
+export const RATE_LIMIT_MESSAGE =
+  'O YouTube bloqueou temporariamente as requisições deste computador. Espere algumas horas (ou troque de rede) e clique em Carregar de novo. Usar cookies do navegador (Configurações) reduz esse bloqueio.'
+
+/** Mensagem curta para a falha ao carregar um link; o texto bruto do yt-dlp vai à parte, nos detalhes técnicos. */
+export function loadErrorMessage(raw: string | null): string {
+  if (!raw) return 'Nenhum vídeo encontrado nesse link.'
+  const c = classifyError(splitVideoError(raw).message)
+  return c.kind === 'rate-limit' ? RATE_LIMIT_MESSAGE : `Não foi possível carregar: ${c.reason}.`
+}
+
 /**
  * Extrai o ID do vídeo de uma mensagem de erro do yt-dlp.
  * Ex.: "[youtube] aaaaaaaaaaa: This video is unavailable" → { id, message }

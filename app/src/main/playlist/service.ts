@@ -5,7 +5,7 @@ import { resolveToolPaths } from '../deps'
 import { getDb } from '../db'
 import { createLibrary, type Library } from '../db/library'
 import { parseYoutubeUrl } from '../ytdlp/info'
-import { classifyError, splitVideoError } from '../ytdlp/errors'
+import { loadErrorMessage, RATE_LIMIT_MESSAGE } from '../ytdlp/errors'
 import { listPlaylist } from './list'
 import { enrichVideos } from './enrich'
 import { getSettings } from '../settings/store'
@@ -76,6 +76,13 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
       send({ loadId, type: 'info', playlist: cached })
       const tracks = lib().getPlaylistTracks(cached.id)
       if (tracks.length) send({ loadId, type: 'tracks', tracks })
+      // só cache (restaurar sessão): encerra sem tocar no YouTube; sem faixas no cache, segue pela rede
+      if (opts.cacheOnly && tracks.length) {
+        send({ loadId, type: 'listed', videoIds: tracks.map((t) => t.rowId) })
+        send({ loadId, type: 'enriched' })
+        if (current?.loadId === loadId) current = null
+        return
+      }
     }
 
     // 2. listagem flat (sempre: detecta faixas novas/removidas)
@@ -97,7 +104,7 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
         lib().upsertFlatEntry(e)
         queueTrack(lib().getRow((playlist as PlaylistInfo).id, e.id, order.length))
       },
-      onWarning: (message) => send({ loadId, type: 'warning', message })
+      onWarning: (message) => send({ loadId, type: 'warning', message, technical: true })
     }, cookieArgs(getSettings()))
     cancelers.push(() => handle.kill())
     const listed = await result
@@ -105,12 +112,7 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
     if (cancelled || listed.cancelled) return
     if (!listed.ok || !playlist) {
       const raw = listed.error
-      const reason = raw ? classifyError(splitVideoError(raw).message).reason : null
-      send({
-        loadId,
-        type: 'error',
-        message: raw ? `Não foi possível carregar: ${reason} (${raw})` : 'Nenhum vídeo encontrado nesse link.'
-      })
+      send({ loadId, type: 'error', message: loadErrorMessage(raw), ...(raw ? { detail: raw } : {}) })
       return
     }
     lib().setPlaylistItems((playlist as PlaylistInfo).id, order)
@@ -144,12 +146,10 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
         queueTrack(lib().getRow((playlist as PlaylistInfo).id, r.id, indexOf.get(r.id) ?? 0))
         send({ loadId, type: 'enrich-progress', done, total: todo.length })
       },
-      onRateLimit: (message) =>
-        send({
-          loadId,
-          type: 'warning',
-          message: `O YouTube limitou as requisições; enriquecimento pausado. Tente de novo mais tarde. (${message})`
-        })
+      onRateLimit: (message) => {
+        send({ loadId, type: 'warning', message: `Busca de detalhes pausada. ${RATE_LIMIT_MESSAGE}` })
+        send({ loadId, type: 'warning', message, technical: true })
+      }
     })
     cancelers.push(enrich.cancel)
     await enrich.done
