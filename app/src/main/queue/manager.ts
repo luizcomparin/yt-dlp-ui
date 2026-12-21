@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
-import { IpcChannels, type EnqueueItem, type JobStatus, type QueueEvent, type QueueJob, type QueueState } from '@shared/ipc'
+import { IpcChannels, type EnqueueDownload, type EnqueueItem, type JobStatus, type QueueEvent, type QueueJob, type QueueState } from '@shared/ipc'
 import { antiBlockArgs, backoffMs, PROFILES } from '@shared/antiblock'
-import { formatSelector } from '@shared/tracks'
+import { mediaKey, planDownload } from '@shared/media'
 import { broadcast } from '../events'
 import { getSettings } from '../settings/store'
 import { resolveToolPaths } from '../deps'
@@ -51,7 +51,7 @@ const dirty = new Set<string>()
 let flushTimer: NodeJS.Timeout | null = null
 
 const publicJob = (j: StoredJob): QueueJob => {
-  const { format: _f, outputTemplate: _t, tempPath: _p, ...rest } = j
+  const { format: _f, container: _c, outputTemplate: _t, tempPath: _p, ...rest } = j
   return rest
 }
 
@@ -123,31 +123,45 @@ export function listQueue(): { jobs: QueueJob[]; state: QueueState } {
 
 // ---------- comandos ----------
 
+const toDownload = (p: ReturnType<typeof planDownload>): EnqueueDownload => ({ media: p.kind, format: p.format, container: p.container })
+const formatOf = (p: ReturnType<typeof planDownload>): Pick<StoredJob, 'format' | 'container'> => ({ format: p.format, container: p.container })
+
 export function addToQueue(items: EnqueueItem[]): { added: number; retried: number; skippedDuplicates: number } {
   const s = getSettings()
+  // o que baixar: o plano da UI ou, sem ele, o padrão das configurações (só pela regra, sem formatos)
+  const planned = items.map((item) => ({ item, download: item.download ?? toDownload(planDownload(null, s)) }))
+  // mesmo vídeo, mesmo tipo (áudio/vídeo) e mesma pasta = duplicata; áudio e vídeo do mesmo vídeo convivem
+  const keyOf = (videoId: string, media: string): string => mediaKey(media === 'video' ? 'video' : 'audio', videoId)
   const sameDir = [...jobs.values()].filter((j) => j.outputDir === s.outputDir)
-  const active = new Set(sameDir.filter((j) => j.status === 'queued' || j.status === 'running' || j.status === 'paused').map((j) => j.videoId))
+  const active = new Set(
+    sameDir.filter((j) => j.status === 'queued' || j.status === 'running' || j.status === 'paused').map((j) => keyOf(j.videoId, j.media))
+  )
   // vídeo que já falhou nesta pasta: re-tenta o job existente (mantém a posição) em vez de duplicar no fim
-  const failed = new Map(sameDir.filter((j) => j.status === 'error').map((j) => [j.videoId, j]))
+  const failed = new Map(sameDir.filter((j) => j.status === 'error').map((j) => [keyOf(j.videoId, j.media), j]))
   let retried = 0
-  for (const item of items) {
-    const f = failed.get(item.videoId)
-    if (f && !active.has(item.videoId)) {
+  for (const { item, download } of planned) {
+    const key = keyOf(item.videoId, download.media)
+    const f = failed.get(key)
+    if (f && !active.has(key)) {
+      // re-tenta com o formato pedido agora (pode ter mudado desde a falha)
+      Object.assign(f, { format: download.format, container: download.container })
       retryJob(f.id)
-      active.add(item.videoId)
+      active.add(key)
       retried++
     }
   }
-  const fresh = items.filter((i) => !active.has(i.videoId))
+  const fresh = planned.filter(({ item, download }) => !active.has(keyOf(item.videoId, download.media)))
   let position = Math.max(0, ...[...jobs.values()].map((j) => j.position))
   const now = Date.now()
-  const created: StoredJob[] = fresh.map((item, i) => ({
+  const created: StoredJob[] = fresh.map(({ item, download }, i) => ({
     id: randomUUID(),
     videoId: item.videoId,
     playlistId: item.playlistId,
     url: item.url,
     title: item.title,
     position: ++position,
+    media: download.media,
+    container: download.container,
     status: 'queued',
     attempts: 0,
     progress: null,
@@ -161,7 +175,7 @@ export function addToQueue(items: EnqueueItem[]): { added: number; retried: numb
     startedAt: null,
     finishedAt: null,
     // formato e nome são fixados no momento de enfileirar; o número vem da UI (posição na ordem escolhida) ou, sem ele, da ordem no lote
-    format: item.formatId ?? formatSelector(s.audioFormat),
+    format: download.format,
     outputTemplate: s.numberFiles
       ? numberedTemplate(s.outputTemplate, item.number ?? i + 1, item.numberTotal ?? fresh.length)
       : s.outputTemplate,
@@ -220,7 +234,7 @@ export function retryJob(id: string): void {
 
 /**
  * Troca o vídeo de um job (faixa substituída), mantendo posição e nome de arquivo/numeração.
- * O formato volta para a preferência atual (uma escolha manual era de outro vídeo).
+ * O formato volta para o padrão atual do mesmo tipo (uma escolha manual era de outro vídeo).
  */
 export async function replaceJob(id: string, video: { videoId: string; url: string; title: string }): Promise<void> {
   const j = jobs.get(id)
@@ -239,7 +253,7 @@ export async function replaceJob(id: string, video: { videoId: string; url: stri
     progress: null,
     tempPath: null,
     command: null,
-    format: formatSelector(getSettings().audioFormat)
+    ...formatOf(planDownload(null, { ...getSettings(), mediaType: j.media }))
   })
   notBefore.delete(id)
   touch(j, true)
@@ -318,7 +332,7 @@ async function start(j: StoredJob): Promise<void> {
   const s = getSettings()
 
   // sincronização (R9): já está no archive da pasta → nem chama o yt-dlp
-  if ((await readArchiveIds(j.outputDir)).includes(j.videoId)) {
+  if ((await readArchiveIds(j.outputDir, j.media)).includes(j.videoId)) {
     finish(j, { kind: 'skipped' })
     return
   }
@@ -336,12 +350,14 @@ async function start(j: StoredJob): Promise<void> {
   const args = buildDownloadArgs({
     url: j.url,
     format: j.format,
+    media: j.media,
+    container: j.container,
     outputDir: j.outputDir,
     outputTemplate: j.outputTemplate,
     cropThumbnail: s.cropThumbnail,
     ffmpegLocation: tools.ffmpegDir,
     denoPath: tools.deno,
-    archiveFile: archiveFileFor(j.outputDir),
+    archiveFile: archiveFileFor(j.outputDir, j.media),
     appArgs: [...antiBlockArgs(s.antiBlock, true, s.limitRate), ...cookieArgs(s)],
     extraArgs: s.extraArgs
   })
@@ -418,13 +434,13 @@ function finish(j: StoredJob, outcome: ReturnType<typeof decideOutcome>): void {
       if (j.progress) j.progress = { ...j.progress, status: 'finished', speed: null, eta: null }
       backoffLevel = 0 // um sucesso zera a escada de espera
       round.done++
-      if (outcome.filePath) recordDownload(j.videoId, j.outputDir, outcome.filePath, j.title)
-      send({ type: 'archived', outputDir: j.outputDir, videoId: j.videoId })
+      if (outcome.filePath) recordDownload(j.videoId, j.outputDir, j.media, outcome.filePath, j.title)
+      send({ type: 'archived', outputDir: j.outputDir, videoId: j.videoId, media: j.media })
       break
     case 'skipped':
       Object.assign(j, { status: 'skipped', finishedAt: now, error: null })
       round.skipped++
-      send({ type: 'archived', outputDir: j.outputDir, videoId: j.videoId })
+      send({ type: 'archived', outputDir: j.outputDir, videoId: j.videoId, media: j.media })
       break
     case 'retry':
       logFailure(j, outcome.error, outcome.errorKind, j.attempts + 1, false)

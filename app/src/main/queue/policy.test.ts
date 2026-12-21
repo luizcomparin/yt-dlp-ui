@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decideOutcome, MAX_ATTEMPTS, numberedTemplate, type ExitInfo } from './policy'
-import { parseArchive, partialFiles } from './files'
+import { archiveFileFor, parseArchive, partialFiles } from './files'
+import { mediaFileKey } from '@shared/duplicates'
 
 const exit = (over: Partial<ExitInfo>): ExitInfo => ({
   code: 1, filePath: null, archived: false, errors: [], stderrTail: [], attempts: 0, ...over
@@ -66,5 +67,19 @@ describe('archive e arquivos parciais', () => {
       'C:\\Music\\Me at the zoo.webp',
       'C:\\Music\\Me at the zoo.png'
     ])
+  })
+})
+
+describe('áudio e vídeo na mesma pasta', () => {
+  it('archives separados por tipo', () => {
+    expect(archiveFileFor('C:\\M')).toMatch(/\.yt-dlp-archive\.txt$/)
+    expect(archiveFileFor('C:\\M', 'video')).toMatch(/\.yt-dlp-archive-video\.txt$/)
+  })
+  it('chave de arquivo separa áudio e vídeo (webm continua áudio)', () => {
+    expect(mediaFileKey('001 - Música Boa.opus')).toBe('musicaboa')
+    expect(mediaFileKey('Música Boa.webm')).toBe('musicaboa')
+    expect(mediaFileKey('Música Boa.mp4')).toBe('video:musicaboa')
+    expect(mediaFileKey('Música Boa.mkv')).toBe('video:musicaboa')
+    expect(mediaFileKey('capa.jpg')).toBeNull()
   })
 })

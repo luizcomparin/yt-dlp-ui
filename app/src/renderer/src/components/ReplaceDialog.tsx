@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { SearchResult } from '@shared/ipc'
+import { mediaKey } from '@shared/media'
 import { playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { useQueue } from '@renderer/store/queue'
 import { useSettings } from '@renderer/store/settings'
@@ -70,10 +71,13 @@ export function ReplaceDialog({ rowId, onClose }: { rowId: string; onClose: () =
       // se o vídeo antigo tem um job com erro/pendente nesta pasta, troca o vídeo NO MESMO job (mantém a posição na fila)
       const q = useQueue.getState()
       const outputDir = useSettings.getState().settings?.outputDir
-      const jobId = q.byVideo[oldVideoId]
-      const job = jobId ? q.jobs[jobId] : undefined
-      if (job && job.outputDir === outputDir && (job.status === 'error' || job.status === 'queued' || job.status === 'paused')) {
-        await window.api.queue.replaceJob(job.id, { videoId: row.videoId, url: row.url, title: row.title })
+      // (um por tipo: áudio e vídeo do mesmo vídeo são jobs diferentes)
+      for (const media of ['audio', 'video'] as const) {
+        const jobId = q.byVideo[mediaKey(media, oldVideoId)]
+        const job = jobId ? q.jobs[jobId] : undefined
+        if (job && job.outputDir === outputDir && (job.status === 'error' || job.status === 'queued' || job.status === 'paused')) {
+          await window.api.queue.replaceJob(job.id, { videoId: row.videoId, url: row.url, title: row.title })
+        }
       }
       onClose()
     } catch (e) {

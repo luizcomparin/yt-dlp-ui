@@ -3,7 +3,7 @@ import type { JobStatus, QueueJob } from '@shared/ipc'
 import { countByGroup, viewJobs, type QueueGroup } from './queueView'
 
 const job = (position: number, status: JobStatus, finishedAt: number | null = null): QueueJob => ({
-  id: `j${position}`, videoId: `v${position}`, playlistId: null, url: '', title: `t${position}`, position, status, attempts: 0,
+  id: `j${position}`, videoId: `v${position}`, playlistId: null, url: '', title: `t${position}`, position, media: 'audio', status, attempts: 0,
   progress: null, postprocessor: null, outputDir: 'C:\\M', filePath: null, error: null, errorKind: null, command: null,
   createdAt: 0, startedAt: null, finishedAt
 })

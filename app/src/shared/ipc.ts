@@ -214,6 +214,8 @@ export interface QueueJob {
   title: string
   /** Ordem global na fila (menor = antes). */
   position: number
+  /** Áudio ou vídeo. */
+  media: MediaKind
   status: JobStatus
   attempts: number
   progress: DownloadProgress | null
@@ -244,12 +246,19 @@ export interface EnqueueItem {
   url: string
   title: string
   playlistId: string | null
-  /** Escolha manual de formato (format_id). `undefined` = preferência das configurações. */
-  formatId?: string
+  /** O que baixar (plano da UI: escolha da linha, regra ou padrão). `undefined` = padrão das configurações. */
+  download?: EnqueueDownload
   /** Número do arquivo com "Numerar arquivos" (posição na ordem escolhida). `undefined` = posição no lote. */
   number?: number
   /** Total usado na largura do número (tamanho da playlist). */
   numberTotal?: number
+}
+
+export interface EnqueueDownload {
+  media: MediaKind
+  /** Expressão `-f`. */
+  format: string
+  container: VideoContainer | null
 }
 
 export type QueueEvent =
@@ -258,7 +267,7 @@ export type QueueEvent =
   | { type: 'removed'; ids: string[] }
   | { type: 'state'; state: QueueState }
   /** Um vídeo foi gravado no archive (baixado) — para atualizar a marca "baixada". */
-  | { type: 'archived'; outputDir: string; videoId: string }
+  | { type: 'archived'; outputDir: string; videoId: string; media: MediaKind }
 
 // ---------- playlist ----------
 
@@ -452,11 +461,11 @@ export interface CookiesTestResult {
 
 /** O que já existe numa pasta de destino (sincronização e duplicadas, R9/R14). */
 export interface FolderInfo {
-  /** Vídeos no download archive da pasta. */
+  /** Vídeos nos download archives da pasta, como `mediaKey` (áudio: id; vídeo: "video:" + id). */
   archivedIds: string[]
-  /** Chaves de nome (shared/duplicates.fileKey) dos arquivos de áudio da pasta → nome do arquivo. */
+  /** Chaves de nome (shared/duplicates.mediaFileKey: áudio puro, vídeo com "video:") dos arquivos da pasta → nome do arquivo. */
   fileKeys: Record<string, string>
-  /** Vídeos já baixados pelo app em OUTRA pasta (videoId → pasta). */
+  /** Baixados pelo app em OUTRA pasta (`mediaKey` → pasta). */
   elsewhere: Record<string, string>
 }
 

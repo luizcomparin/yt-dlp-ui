@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { filterTracks, orderTracks, pickFormat } from '@shared/tracks'
+import { filterTracks, orderTracks } from '@shared/tracks'
+import { planDownload } from '@shared/media'
 import type { Track } from '@shared/ipc'
 import { usePlaylist } from './playlist'
 import { useQueue } from './queue'
-import { useSettings } from './settings'
+import { useMediaDefaults, useSettings } from './settings'
 
 /**
  * Todas as faixas na ordem escolhida em "Ordenar" (R4, preset ou personalizada), sem filtros.
@@ -42,9 +43,9 @@ export function useErrorVideoIds(): ReadonlySet<string> {
   const outputDir = useSettings((s) => s.settings?.outputDir)
   return useMemo(() => {
     const out = new Set<string>()
-    for (const [videoId, jobId] of Object.entries(byVideo)) {
+    for (const jobId of Object.values(byVideo)) {
       const j = jobs[jobId]
-      if (j && j.status === 'error' && j.outputDir === outputDir) out.add(videoId)
+      if (j && j.status === 'error' && j.outputDir === outputDir) out.add(j.videoId)
     }
     return out
   }, [jobs, byVideo, outputDir])
@@ -78,7 +79,7 @@ export function useSelectionSummary(): { count: number; duration: number; size: 
   const tracks = usePlaylist((s) => s.tracks)
   const selected = usePlaylist((s) => s.selected)
   const overrides = usePlaylist((s) => s.formatOverride)
-  const pref = useSettings((s) => s.settings?.audioFormat ?? 'best')
+  const defaults = useMediaDefaults()
 
   return useMemo(() => {
     let count = 0
@@ -90,12 +91,12 @@ export function useSelectionSummary(): { count: number; duration: number; size: 
       if (!on || !t) continue
       count++
       duration += t.duration ?? 0
-      const f = pickFormat(t, pref, overrides[id])
-      if (f?.filesize != null) {
-        size += f.filesize
-        if (f.filesizeIsEstimate) sizeIsEstimate = true
+      const p = planDownload(t, defaults, overrides[id])
+      if (p.size != null) {
+        size += p.size
+        if (p.sizeIsEstimate) sizeIsEstimate = true
       } else sizeIsEstimate = true
     }
     return { count, duration, size, sizeIsEstimate }
-  }, [tracks, selected, overrides, pref])
+  }, [tracks, selected, overrides, defaults])
 }
