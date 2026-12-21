@@ -41,6 +41,7 @@ Carregar um link **soma** as faixas dele à lista, em vez de trocar ([ADR 0006](
 | "parar" | Para o carregamento atual e descarta os que aguardavam |
 | "atualizar tudo" | Recarrega todos os links ignorando o cache, um por vez |
 | "limpar lista" | Esvazia a lista (arquivos baixados e fila não mudam) |
+| 🔗 de uma faixa | Copia o link do vídeo (o efetivo, se substituída); o ícone vira ✓ por 1,5 s. Por passar por `copyText` (`lib/clipboard.ts`), não dispara o aviso "carregar link copiado" ([extras](extras.md)), que ignora o que o próprio app copiou. A tela de erros usa o mesmo helper |
 | 🗑 de uma faixa | Exclui a faixa da lista. Ver [Excluir faixas](#excluir-faixas) |
 | ~~× de um link~~ | Removido da UI junto com os chips dos links (pedido do usuário, v0.5.0). A ação `removeSource` continua no store |
 
@@ -112,7 +113,7 @@ Com **"Numerar arquivos na ordem escolhida"** ligado (configurações), o títul
 | "só não baixadas" | Seleciona as visíveis que não estão no archive |
 | Faixa que se revela indisponível no enriquecimento | É desmarcada |
 | Shift + clique | Aplica o mesmo valor ao intervalo, **na ordem visível** |
-| Tamanho do checkbox | 18 px (maior que o nativo, `CHECKBOX` em `TrackRow.tsx`), na linha e no cabeçalho |
+| Tamanho do checkbox | 18 px (maior que o nativo, `CHECKBOX` em `TrackRow.tsx`), na linha e no cabeçalho. A coluna tem só a largura do checkbox (`COLS.check`) |
 | Checkbox do cabeçalho, "Marcar: visíveis / nenhuma", "inverter" | Atuam só sobre as faixas visíveis (respeitam filtros e busca) |
 | Recarregar um link que já está na lista | Preserva a seleção e os formatos escolhidos |
 

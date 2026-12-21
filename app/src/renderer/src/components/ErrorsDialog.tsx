@@ -5,6 +5,7 @@ import { isUnavailable } from '@shared/tracks'
 import { kindLabel, useErrors } from '@renderer/store/errors'
 import { usePlaylist } from '@renderer/store/playlist'
 import { useQueue } from '@renderer/store/queue'
+import { copyText } from '@renderer/lib/clipboard'
 import { Icon, ui } from './ui'
 
 type Tab = 'downloads' | 'playlist'
@@ -167,7 +168,7 @@ export function ErrorsDialog({ onClose }: { onClose: () => void }) {
   }
 
   const copy = async (value: string, msg: string): Promise<void> => {
-    await navigator.clipboard.writeText(value)
+    await copyText(value)
     flash(msg)
   }
 

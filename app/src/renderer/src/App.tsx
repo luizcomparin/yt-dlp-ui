@@ -18,6 +18,7 @@ import { useDeps } from './store/deps'
 import { useSettings } from './store/settings'
 import { usePersistentState } from './lib/usePersistentState'
 import { lastUrl } from './store/session'
+import { copiedByApp } from './lib/clipboard'
 
 /** Botão de texto do cabeçalho (Console, CD / MP3, Erros). `active` = algo rodando. */
 const headerBtn = (active: boolean): string =>
@@ -60,6 +61,7 @@ export default function App() {
     let hide: ReturnType<typeof setTimeout> | null = null
     const off = window.api.clipboard.onUrl((u) => {
       if (usePlaylist.getState().sources.some((x) => x.url === u)) return // já está na lista
+      if (copiedByApp(u)) return // copiado pelo próprio app ("copiar link" de uma faixa)
       setClipUrl(u)
       if (hide) clearTimeout(hide)
       hide = setTimeout(() => setClipUrl(null), 20_000)

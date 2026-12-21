@@ -6,6 +6,7 @@ import { fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { useMediaDefaults, useSettings } from '@renderer/store/settings'
 import { useQueue } from '@renderer/store/queue'
 import { currentOrderedTracks } from '@renderer/store/useVisibleTracks'
+import { copyText } from '@renderer/lib/clipboard'
 import { formatBytes, formatDate, formatDuration } from '@renderer/lib/format'
 import { Icon } from './ui'
 
@@ -60,8 +61,8 @@ const BADGE: Record<Availability, { label: string; cls: string }> = {
 
 /** Larguras das colunas, compartilhadas com o cabeçalho da tabela. */
 export const COLS = {
-  check: 'w-6',
-  index: 'w-8',
+  check: 'w-[18px]', // só o checkbox: o espaço entre colunas vem do gap
+  index: 'w-7',
   thumb: 'w-12',
   state: 'w-32',
   // escondida quando a tabela é estreita (container query no PlaylistView)
@@ -69,7 +70,7 @@ export const COLS = {
   duration: 'w-14',
   format: 'w-28',
   size: 'w-16',
-  action: 'w-14'
+  action: 'w-20'
 }
 
 /** Checkbox de seleção da tabela (maior que o nativo, para acertar o clique). */
@@ -201,6 +202,7 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
   const setReplacing = usePlaylist((s) => s.setReplacing)
   const toggle = usePlaylist((s) => s.toggle)
   const removeTracks = usePlaylist((s) => s.removeTracks)
+  const [copied, setCopied] = useState(false)
   const setFormatOverride = usePlaylist((s) => s.setFormatOverride)
   const defaults = useMediaDefaults()
   const numberMode = useSettings((s) => s.settings?.numberMode ?? 'batch')
@@ -304,6 +306,19 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
         {size != null ? `${sizeEstimate ? '~' : ''}${formatBytes(size)}` : '—'}
       </span>
       <span className={`${COLS.action} flex shrink-0 items-center justify-end gap-0.5`}>
+        <button
+          className={`rounded-md p-1 opacity-0 group-hover:opacity-100 hover:bg-white/10 focus:opacity-100 ${copied ? 'text-emerald-400 opacity-100' : 'text-white/40 hover:text-white'}`}
+          onClick={() => {
+            void copyText(t.url).then(() => {
+              setCopied(true)
+              setTimeout(() => setCopied(false), 1500)
+            })
+          }}
+          title={copied ? 'Link copiado' : `Copiar o link do vídeo (${t.url})`}
+          aria-label={`Copiar o link de ${t.title}`}
+        >
+          <Icon name={copied ? 'check' : 'link'} />
+        </button>
         <button
           className={`rounded-md p-1 text-white/40 opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus:opacity-100 disabled:opacity-0 ${dim}`}
           disabled={blocked}
