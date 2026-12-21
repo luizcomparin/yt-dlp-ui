@@ -5,6 +5,8 @@
 > - compartilhado: `src/shared/cdexport.ts` (+ `cdexport.test.ts`): nomes seguros, divisão em discos, CUE
 > - UI: `components/CdExportDialog.tsx`, `store/cdexport.ts`, botão "CD / MP3" no cabeçalho (`App.tsx`)
 >
+> **Visual** ([ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md)): o modal se chama "Gravar CD". À esquerda ficam passos numerados (1 Origem, 2 Tipo de CD, 3 Aparelho e som, 4 Saída, "Como gravar" recolhível), com origem e tipo em cartões destacados quando escolhidos. À direita, a lista mostra o número, o título, o nome do arquivo em mono, o estado ("pronta", "fora do CD" ou o progresso da conversão) e a duração. Quando faltam faixas da playlist, aparece um aviso no fim da lista. O rodapé mostra cada tipo com "N discos · usado de capacidade" e uma barra de ocupação.
+>
 > Fase: F7 · Decisões: [ADR 0004](../decisoes/0004-exportar-cd.md) · Levantamento: [propostas/cd-player.md](../propostas/cd-player.md)
 
 ## Responsabilidade
