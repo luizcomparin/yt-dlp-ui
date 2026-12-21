@@ -4,6 +4,7 @@
 
 | Documento | Conteúdo |
 |---|---|
+| [fluxo-de-trabalho.md](fluxo-de-trabalho.md) | Padrão de desenvolvimento de uma task (branch, plano, revisão, merge) |
 | [plano.md](plano.md) | Requisitos, arquitetura, fases e features futuras |
 | [arquitetura.md](arquitetura.md) | Processos do Electron, estrutura de pastas, como adicionar IPC |
 | [dependencias.md](dependencias.md) | Ferramentas e bibliotecas: para que servem, como são instaladas, armadilhas |
