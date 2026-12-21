@@ -8,7 +8,7 @@
 > Fase: 7 · Requisitos: R10, R11, R14, R15
 
 ## Registro de downloads (base para M3U e duplicadas)
-- **Tabela `downloads`** (migração 4): `(video_id, output_dir)` → `file_path`, título e data.
+- **Tabela `downloads`** (migração 4; tipo na chave desde a migração 6): `(video_id, output_dir, media)` → `file_path`, título e data.
 - **Preenchimento:** a fila grava uma linha a cada download concluído.
 - **Permanência:** diferente da tabela `jobs`, não some com "limpar concluídos".
 
@@ -18,7 +18,9 @@
 
 **Como cada arquivo é encontrado** (`resolveFiles`, também usado pela [exportação para CD](cdexport.md)):
 1. registro em `downloads` para essa pasta, se o arquivo ainda existir;
-2. senão, um arquivo de áudio da pasta cujo nome corresponda ao título (downloads antigos ou feitos fora do app).
+2. senão, um arquivo da pasta cujo nome corresponda ao título (downloads antigos ou feitos fora do app).
+
+Os tipos são procurados numa ordem: o M3U usa o tipo padrão (`mediaType`) e o outro como reserva; o CD, só áudio. Arquivos `mp4/mkv/mov/avi/m4v` contam como vídeo (`mediaFileKey`, chave com `video:`); `.webm` continua contando como áudio.
 
 **Faixas sem arquivo** ficam de fora, e a UI informa quantas.
 

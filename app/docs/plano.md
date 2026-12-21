@@ -232,6 +232,7 @@ Desligado, a capa mantém a proporção original (16:9).
 | A6 | Lista com vários links: carregar um link soma as faixas à lista (em vez de trocar); "limpar lista" e × por link. Ver [modulos/ui-playlist.md](modulos/ui-playlist.md#lista-com-vários-links) e [ADR 0006](decisoes/0006-lista-com-varios-links.md) ✅ |
 | A7 | Abrir o app não consulta o YouTube: a sessão é restaurada só do cache (evita erro 429 ao abrir com o IP limitado); erros de carregamento com texto curto (bloqueio explica o que fazer) e o texto bruto do yt-dlp recolhido em "detalhes técnicos". Ver [modulos/playlist.md](modulos/playlist.md#opções-playlistloadoptions) ✅ |
 | A8 | Novo visual: coluna lateral só com o uso diário, modal de Configurações com abas, coluna "Estado" na tabela, fila com abas e cards. Ver [ADR 0007](decisoes/0007-visual-coluna-enxuta-e-modal.md) e [modulos/ui-playlist.md](modulos/ui-playlist.md#layout) ✅ |
+| A9 | Baixar vídeo: tipo padrão Áudio/Vídeo, qualidade máxima (teto; sem ela, a melhor abaixo, com aviso) e contêiner MP4/MKV; select por faixa com vídeo, áudio original e dublagens; "Formato…" aplica a mesma regra às selecionadas; áudio e vídeo do mesmo vídeo convivem na pasta. Ver [modulos/media.md](modulos/media.md) e [ADR 0008](decisoes/0008-video-e-formato-por-faixa.md) ✅ |
 | A1 | Substituir faixa indisponível por outro vídeo (link ou busca), mantendo a posição. Ver [modulos/replace.md](modulos/replace.md) ✅ |
 
 ## 8. Decisões

@@ -106,6 +106,25 @@ const MIGRATIONS: string[] = [
     created_at     INTEGER NOT NULL,
     PRIMARY KEY (playlist_id, original_id)
   );
+  `,
+  // 6: vídeo além de áudio — formatos de vídeo, tipo do job e downloads separados por tipo
+  `
+  ALTER TABLE videos ADD COLUMN video_formats_json TEXT;
+  ALTER TABLE jobs ADD COLUMN media TEXT NOT NULL DEFAULT 'audio';
+  ALTER TABLE jobs ADD COLUMN container TEXT;
+  CREATE TABLE downloads_new (
+    video_id    TEXT NOT NULL,
+    output_dir  TEXT NOT NULL,
+    media       TEXT NOT NULL DEFAULT 'audio',
+    file_path   TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    PRIMARY KEY (video_id, output_dir, media)
+  );
+  INSERT INTO downloads_new (video_id, output_dir, media, file_path, title, created_at)
+    SELECT video_id, output_dir, 'audio', file_path, title, created_at FROM downloads;
+  DROP TABLE downloads;
+  ALTER TABLE downloads_new RENAME TO downloads;
   `
 ]
 

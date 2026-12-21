@@ -3,7 +3,7 @@ import type { Settings } from './ipc'
 import { matchingPreset, presetValuesFrom, presetValuesOf, upsertPreset } from './presets'
 
 const settings: Settings = {
-  outputDir: 'C:\\Music', outputTemplate: '%(title)s.%(ext)s', cropThumbnail: true, audioFormat: 'best', ffmpegPath: null,
+  outputDir: 'C:\\Music', outputTemplate: '%(title)s.%(ext)s', cropThumbnail: true, audioFormat: 'best', mediaType: 'audio', videoQuality: '1080', videoContainer: 'mp4', ffmpegPath: null,
   ytdlpChannel: 'stable', extraArgs: '', antiBlock: 'safe', limitRate: '', numberFiles: false, numberMode: 'batch',
   cookiesBrowser: '', cookiesProfile: '', cookiesFile: '', presets: [], autoM3u: true, orderFileDates: true, clipboardWatch: true, notifyOnFinish: true
 }
@@ -11,7 +11,7 @@ const settings: Settings = {
 describe('presets', () => {
   it('guarda só as chaves de download (sem pasta, cookies ou caminhos)', () => {
     const v = presetValuesFrom(settings)
-    expect(Object.keys(v).sort()).toEqual(['antiBlock', 'audioFormat', 'cropThumbnail', 'extraArgs', 'limitRate', 'numberFiles', 'numberMode', 'outputTemplate'])
+    expect(Object.keys(v).sort()).toEqual(['antiBlock', 'audioFormat', 'cropThumbnail', 'extraArgs', 'limitRate', 'mediaType', 'numberFiles', 'numberMode', 'outputTemplate', 'videoContainer', 'videoQuality'])
   })
 
   it('upsert cria e sobrescreve pelo nome (sem diferenciar caixa)', () => {

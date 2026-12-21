@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { QueueEvent, QueueJob, QueueState } from '@shared/ipc'
+import { mediaKey } from '@shared/media'
 import { usePlaylist } from './playlist'
 import { useSettings } from './settings'
 import { writeCurrentM3u } from './useVisibleTracks'
@@ -8,7 +9,7 @@ interface QueueStore {
   jobs: Record<string, QueueJob>
   /** ids ordenados por posição na fila. */
   order: string[]
-  /** videoId → id do job mais recente daquele vídeo (para o status na tabela). */
+  /** `mediaKey(media, videoId)` → id do job mais recente daquele vídeo naquele tipo (para o status na tabela). */
   byVideo: Record<string, string>
   state: QueueState | null
   apply(e: QueueEvent): void
@@ -18,7 +19,7 @@ interface QueueStore {
 function index(jobs: Record<string, QueueJob>): Pick<QueueStore, 'order' | 'byVideo'> {
   const list = Object.values(jobs).sort((a, b) => a.position - b.position)
   const byVideo: Record<string, string> = {}
-  for (const j of list) byVideo[j.videoId] = j.id // o último (maior posição) vence
+  for (const j of list) byVideo[mediaKey(j.media, j.videoId)] = j.id // o último (maior posição) vence
   return { order: list.map((j) => j.id), byVideo }
 }
 
@@ -61,7 +62,7 @@ export const useQueue = create<QueueStore>((set) => ({
         }
         case 'archived': {
           // mantém a marca "baixada" da tabela em dia (se for a pasta atual)
-          if (useSettings.getState().settings?.outputDir === e.outputDir) usePlaylist.getState().markArchived([e.videoId])
+          if (useSettings.getState().settings?.outputDir === e.outputDir) usePlaylist.getState().markArchived([e.videoId], e.media)
           return {}
         }
       }

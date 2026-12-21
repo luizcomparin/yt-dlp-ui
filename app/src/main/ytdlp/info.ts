@@ -1,4 +1,4 @@
-import type { AudioFormat, Availability } from '@shared/ipc'
+import type { AudioFormat, Availability, VideoFormat } from '@shared/ipc'
 import { markOriginal } from '@shared/tracks'
 
 // Interpretação dos JSONs impressos pelo yt-dlp com `--print "%(.{campos})j"`.
@@ -101,6 +101,41 @@ function toAudioFormat(f: Record<string, unknown>, duration: number | null): Raw
   }
 }
 
+/**
+ * Formato só de vídeo, baixável direto (https). Ficam de fora: HLS (m3u8, duplicam as mesmas
+ * resoluções), storyboards e formatos com áudio embutido (o 18 traz o áudio de uma dublagem
+ * qualquer em vídeos dublados; o áudio do app sempre vem do melhor áudio original).
+ */
+function toVideoFormat(f: Record<string, unknown>, duration: number | null): VideoFormat | null {
+  const formatId = str(f.format_id)
+  const vcodec = str(f.vcodec)
+  const acodec = str(f.acodec)
+  const protocol = str(f.protocol)
+  if (!formatId || !vcodec || vcodec === 'none' || (acodec && acodec !== 'none')) return null
+  if (protocol && protocol !== 'https' && protocol !== 'http') return null
+  const width = num(f.width)
+  const height = num(f.height)
+  const tbr = num(f.vbr) ?? num(f.tbr)
+  const exact = num(f.filesize) ?? num(f.filesize_approx)
+  const estimate = exact == null && tbr != null && duration != null ? Math.round((tbr * 1000 * duration) / 8) : null
+  // "1080p", "1080p60", "2160p60 HDR": a qualidade nominal do YouTube é o lado menor do quadro
+  const fromNote = /(\d{3,4})p/.exec(str(f.format_note) ?? '')?.[1]
+  const quality = fromNote ? Number(fromNote) : width != null && height != null ? Math.min(width, height) : height
+  return {
+    formatId,
+    ext: str(f.ext) ?? '?',
+    vcodec,
+    width,
+    height,
+    quality,
+    fps: num(f.fps),
+    tbr,
+    filesize: exact ?? estimate,
+    filesizeIsEstimate: exact == null,
+    dynamicRange: str(f.dynamic_range)
+  }
+}
+
 export interface EnrichedInfo {
   id: string
   uploadDate: string | null
@@ -110,6 +145,7 @@ export interface EnrichedInfo {
   availabilityReason: string | null
   bestFormat: AudioFormat | null
   formats: AudioFormat[]
+  videoFormats: VideoFormat[]
   sizeBytes: number | null
   sizeIsEstimate: boolean
 }
@@ -125,6 +161,9 @@ export function parseEnrichInfo(j: Record<string, unknown>): EnrichedInfo | null
     .map((f) => toAudioFormat(f as Record<string, unknown>, duration))
     .filter((f): f is RawFormat => f !== null)
   const formats = markOriginal(raw, best?.language ?? null)
+  const videoFormats = (Array.isArray(j.formats) ? j.formats : [])
+    .map((f) => toVideoFormat(f as Record<string, unknown>, duration))
+    .filter((f): f is VideoFormat => f !== null)
 
   let availability: Availability = 'available'
   let availabilityReason: string | null = null
@@ -150,6 +189,7 @@ export function parseEnrichInfo(j: Record<string, unknown>): EnrichedInfo | null
     availabilityReason,
     bestFormat,
     formats,
+    videoFormats,
     sizeBytes: bestFormat?.filesize ?? null,
     sizeIsEstimate: bestFormat?.filesizeIsEstimate ?? true
   }

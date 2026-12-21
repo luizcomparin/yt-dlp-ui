@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
-import type { FolderInfo, M3uRequest, M3uResult } from '@shared/ipc'
-import { fileKey, nameKey } from '@shared/duplicates'
+import type { FolderInfo, M3uRequest, M3uResult, MediaKind } from '@shared/ipc'
+import { mediaFileKey, nameKey } from '@shared/duplicates'
+import { mediaKey } from '@shared/media'
 import { buildM3u, m3uFileName, type M3uItem } from '@shared/m3u'
 import { getDb } from '../db'
 import { createLibrary } from '../db/library'
@@ -15,18 +16,28 @@ import { execCapture } from '../runner'
 
 const sameDir = (a: string, b: string): boolean => resolve(a).toLowerCase() === resolve(b).toLowerCase()
 
-/** Registra o arquivo final de um download concluído. */
-export function recordDownload(videoId: string, outputDir: string, filePath: string, title: string): void {
+/** Registra o arquivo final de um download concluído (áudio e vídeo do mesmo vídeo são registros separados). */
+export function recordDownload(videoId: string, outputDir: string, media: MediaKind, filePath: string, title: string): void {
   getDb()
     .prepare(
-      `INSERT INTO downloads (video_id, output_dir, file_path, title, created_at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(video_id, output_dir) DO UPDATE SET file_path = excluded.file_path, title = excluded.title, created_at = excluded.created_at`
+      `INSERT INTO downloads (video_id, output_dir, media, file_path, title, created_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(video_id, output_dir, media) DO UPDATE SET file_path = excluded.file_path, title = excluded.title, created_at = excluded.created_at`
     )
-    .run(videoId, outputDir, filePath, title, Date.now())
+    .run(videoId, outputDir, media, filePath, title, Date.now())
 }
 
-/** Arquivos de áudio da pasta (só o primeiro nível), indexados pela chave de nome. */
-async function audioFilesByKey(outputDir: string): Promise<Record<string, string>> {
+interface DownloadRow {
+  video_id: string
+  output_dir: string
+  media: MediaKind
+  file_path: string
+}
+
+const allDownloads = (): DownloadRow[] =>
+  getDb().prepare('SELECT video_id, output_dir, media, file_path FROM downloads').all() as unknown as DownloadRow[]
+
+/** Arquivos de mídia da pasta (só o primeiro nível), indexados pela chave de nome (`mediaFileKey`: vídeo com "video:"). */
+async function mediaFilesByKey(outputDir: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {}
   let entries: string[] = []
   try {
@@ -35,52 +46,54 @@ async function audioFilesByKey(outputDir: string): Promise<Record<string, string
     return out // pasta ainda não existe
   }
   for (const name of entries) {
-    const k = fileKey(name)
+    const k = mediaFileKey(name)
     if (k && !out[k]) out[k] = name
   }
   return out
 }
 
 export async function folderInfo(outputDir: string, videoIds: string[]): Promise<FolderInfo> {
-  const [archivedIds, fileKeys] = await Promise.all([readArchiveIds(outputDir), audioFilesByKey(outputDir)])
+  const [audioIds, videoArchived, fileKeys] = await Promise.all([
+    readArchiveIds(outputDir, 'audio'),
+    readArchiveIds(outputDir, 'video'),
+    mediaFilesByKey(outputDir)
+  ])
+  const archivedIds = [...audioIds, ...videoArchived.map((id) => mediaKey('video', id))]
   const elsewhere: Record<string, string> = {}
   if (videoIds.length) {
-    const rows = getDb().prepare('SELECT video_id, output_dir, file_path FROM downloads').all() as Array<{
-      video_id: string
-      output_dir: string
-      file_path: string
-    }>
     const wanted = new Set(videoIds)
-    for (const r of rows) {
-      if (wanted.has(r.video_id) && !sameDir(r.output_dir, outputDir) && existsSync(r.file_path)) elsewhere[r.video_id] = r.output_dir
+    for (const r of allDownloads()) {
+      if (wanted.has(r.video_id) && !sameDir(r.output_dir, outputDir) && existsSync(r.file_path)) elsewhere[mediaKey(r.media, r.video_id)] = r.output_dir
     }
   }
   return { archivedIds, fileKeys, elsewhere }
 }
 
 /**
- * Localiza o arquivo baixado de cada vídeo na pasta (ou null):
+ * Localiza o arquivo baixado de cada vídeo na pasta (ou null), na ordem de tipos dada
+ * (ex.: ['audio'] para o CD; ['audio', 'video'] para o M3U):
  *  1) registro em `downloads` (download feito pelo app nessa pasta), se o arquivo ainda existir;
- *  2) arquivo de áudio na pasta cujo nome corresponda ao título (downloads antigos/externos).
+ *  2) arquivo na pasta cujo nome corresponda ao título (downloads antigos/externos).
  */
-export async function resolveFiles(outputDir: string, items: Array<{ videoId: string; title: string | null }>): Promise<Array<string | null>> {
-  const files = await audioFilesByKey(outputDir)
+export async function resolveFiles(
+  outputDir: string,
+  items: Array<{ videoId: string; title: string | null }>,
+  media: MediaKind[] = ['audio']
+): Promise<Array<string | null>> {
+  const files = await mediaFilesByKey(outputDir)
   const recorded = new Map(
-    (
-      getDb().prepare('SELECT video_id, output_dir, file_path FROM downloads').all() as Array<{
-        video_id: string
-        output_dir: string
-        file_path: string
-      }>
-    )
+    allDownloads()
       .filter((r) => sameDir(r.output_dir, outputDir))
-      .map((r) => [r.video_id, r.file_path])
+      .map((r) => [mediaKey(r.media, r.video_id), r.file_path])
   )
   return items.map(({ videoId, title }) => {
-    const fromDb = recorded.get(videoId)
-    if (fromDb && existsSync(fromDb)) return fromDb
-    const name = title ? files[nameKey(title)] : undefined
-    return name ? join(outputDir, name) : null
+    for (const m of media) {
+      const fromDb = recorded.get(mediaKey(m, videoId))
+      if (fromDb && existsSync(fromDb)) return fromDb
+      const name = title ? files[mediaKey(m, nameKey(title))] : undefined
+      if (name) return join(outputDir, name)
+    }
+    return null
   })
 }
 
@@ -88,9 +101,12 @@ export async function resolveFiles(outputDir: string, items: Array<{ videoId: st
 export async function writeM3u(req: M3uRequest): Promise<M3uResult> {
   const lib = createLibrary(getDb())
   const tracks = req.videoIds.map((id) => lib.getTrack(id, 0))
+  // o tipo padrão primeiro; o outro cobre faixas baixadas só no outro tipo
+  const media: MediaKind[] = getSettings().mediaType === 'video' ? ['video', 'audio'] : ['audio', 'video']
   const found = await resolveFiles(
     req.outputDir,
-    req.videoIds.map((videoId, i) => ({ videoId, title: tracks[i]?.title ?? null }))
+    req.videoIds.map((videoId, i) => ({ videoId, title: tracks[i]?.title ?? null })),
+    media
   )
 
   const items: M3uItem[] = []

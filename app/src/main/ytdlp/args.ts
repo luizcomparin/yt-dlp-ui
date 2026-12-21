@@ -1,3 +1,4 @@
+import type { MediaKind, VideoContainer } from '@shared/ipc'
 import { splitArgs } from './split-args'
 
 /** Prefixos que o app injeta na saída do yt-dlp para identificar linhas estruturadas. */
@@ -25,6 +26,10 @@ export interface DownloadArgsInput {
   outputTemplate: string
   /** Expressão `-f` (format_id ou seletor). `undefined` = bestaudio. */
   format?: string
+  /** Áudio (padrão: extrai o áudio, sem recodificar) ou vídeo (junta vídeo + áudio no contêiner). */
+  media?: MediaKind
+  /** Contêiner do vídeo; ignorado no áudio. */
+  container?: VideoContainer | null
   cropThumbnail: boolean
   /** Pasta (ou binário) do ffmpeg. */
   ffmpegLocation: string
@@ -110,14 +115,15 @@ export function buildDownloadArgs(o: DownloadArgsInput): string[] {
     '--progress-template', `postprocess:${MARK.postprocess} %(progress)j`,
     // %(filepath)j = string JSON com escapes \uXXXX: o caminho chega íntegro mesmo se o encoding falhar
     '--print', `after_move:${MARK.file} %(filepath)j`,
-    // áudio: melhor original, sem recodificar
     '-f', o.format ?? 'bestaudio',
-    '-x', '--audio-format', 'best',
+    // áudio: extrai, mantendo o formato original (sem recodificar); vídeo: junta vídeo + áudio no contêiner
+    ...(o.media === 'video' ? ['--merge-output-format', o.container ?? 'mp4'] : ['-x', '--audio-format', 'best']),
     // capa + metadados
     '--embed-thumbnail', '--convert-thumbnails', 'jpg',
     '--embed-metadata'
   ]
-  if (o.cropThumbnail) args.push('--ppa', SQUARE_CROP_PPA)
+  // capa quadrada é coisa de música; no vídeo a capa mantém a proporção do quadro
+  if (o.cropThumbnail && o.media !== 'video') args.push('--ppa', SQUARE_CROP_PPA)
   args.push('-P', o.outputDir, '-o', o.outputTemplate)
   if (o.archiveFile) args.push('--download-archive', o.archiveFile)
   if (o.appArgs?.length) args.push(...o.appArgs)

@@ -38,6 +38,17 @@ describe('buildDownloadArgs', () => {
     expect(valueOf(buildDownloadArgs({ ...base, format: 'bestaudio[ext=m4a]/bestaudio' }), '-f')).toBe('bestaudio[ext=m4a]/bestaudio')
   })
 
+  it('vídeo: sem extrair áudio, junta no contêiner e não recorta a capa', () => {
+    const args = buildDownloadArgs({ ...base, media: 'video', container: 'mkv', format: '137+ba/b' })
+    expect(valueOf(args, '-f')).toBe('137+ba/b')
+    expect(valueOf(args, '--merge-output-format')).toBe('mkv')
+    expect(args).not.toContain('-x')
+    expect(args).not.toContain('--audio-format')
+    expect(args).not.toContain('--ppa')
+    expect(args).toContain('--embed-thumbnail')
+    expect(valueOf(buildDownloadArgs({ ...base, media: 'video' }), '--merge-output-format')).toBe('mp4')
+  })
+
   it('embute capa e metadados', () => {
     const args = buildDownloadArgs(base)
     expect(args).toContain('--embed-thumbnail')

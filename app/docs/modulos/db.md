@@ -28,6 +28,8 @@ Persistir o cache de playlists e vídeos em `%APPDATA%\yt-dlp UI\app.db` (SQLite
 
 **Migração 5:** tabela `replacements` (faixa da playlist trocada por outro vídeo). Ver [replace](replace.md).
 
+**Migração 6 (vídeo):** `videos.video_formats_json` (formatos de vídeo; `NULL` = enriquecido antes, `Track.videoFormats = null`); `jobs.media` e `jobs.container`; `downloads` recriada com `media` na chave `(video_id, output_dir, media)`, com as linhas antigas como `audio`. Ver [ADR 0008](../decisoes/0008-video-e-formato-por-faixa.md).
+
 ## Regras de atualização
 | Situação | Comportamento |
 |---|---|

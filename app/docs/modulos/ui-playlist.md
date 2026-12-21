@@ -110,8 +110,10 @@ A barra inferior mostra a contagem, a duração e o tamanho total das selecionad
 
 **"Baixar selecionadas (N)"**: N conta só as selecionadas que **ainda não** estão na fila (pendentes/concluídas) nem baixadas. Faixas com erro contam: são re-tentadas na mesma posição. Com N = 0, o botão fica desabilitado. O tamanho aparece com `~` se algum valor for estimado.
 
-## Formato (R1)
-**Preferência global** (`settings.audioFormat`), sempre **sem recodificar**:
+## Formato (R1 + vídeo)
+**Tipo padrão** (`settings.mediaType`): **Áudio** (padrão) ou **Vídeo**. Fica na coluna lateral e nas Configurações (`MediaPicker`). As regras de escolha estão em [media](media.md) e na [ADR 0008](../decisoes/0008-video-e-formato-por-faixa.md).
+
+**Áudio** (`settings.audioFormat`), sempre **sem recodificar**:
 
 | Preferência | Seletor `-f` |
 |---|---|
@@ -119,8 +121,13 @@ A barra inferior mostra a contagem, a duração e o tamanho total das selecionad
 | Opus | `bestaudio[acodec=opus]/bestaudio` |
 | AAC (m4a) | `bestaudio[ext=m4a]/bestaudio` |
 
-- **Por faixa:** a coluna Formato lista os formatos de áudio reais do vídeo, e a escolha manual (`formatOverride`) vai para o download como `formatId`, prevalecendo sobre a preferência global.
-- **Coerência:** `pickFormat()` calcula o formato efetivo de cada faixa. As colunas Formato e Tamanho e o total da seleção usam essa mesma função. Versões **DRC** (`251-drc`) são ignoradas na escolha automática.
+**Vídeo:** qualidade máxima (`videoQuality`: Melhor, 2160p…360p) e contêiner (`videoContainer`: **MP4**, padrão, ou MKV). A qualidade é um **teto**: vídeo sem ela baixa a melhor abaixo. Ao trocar para Vídeo, o app busca os detalhes de vídeo das faixas do cache antigo (`fetchVideoInfo`) e mostra quantas ainda faltam, com "buscar".
+
+- **Por faixa:** o select da coluna Formato tem os grupos **Vídeo** (por qualidade, depois codec), **Áudio original** e **Áudio dublado: <idioma>**. O 1º item é o padrão (ou a regra aplicada) e mostra o que vai ser baixado. A escolha (`formatOverride`) prevalece sobre o padrão.
+- **Para várias faixas:** o select **"Formato…"** da barra de seleção aplica uma regra (áudio melhor/opus/AAC, vídeo até Np) a todas as selecionadas, ou as volta ao padrão. É uma regra, e não um formato exato, porque cada vídeo tem formatos diferentes. O aviso diz quantas não têm a qualidade.
+- **Qualidade que falta:** a coluna Formato fica em **âmbar** com `↓ 720p · h264` e a dica "1080p não existe neste vídeo". Faixas sem detalhes de vídeo também ficam em âmbar (`até 1080p`).
+- **Coerência:** `planDownload()` ([media](media.md)) calcula o plano de cada faixa. As colunas Formato e Tamanho, o total da seleção e o download usam o mesmo plano. No vídeo, o tamanho é vídeo + áudio. Versões **DRC** (`251-drc`) são ignoradas na escolha automática.
+- **Marcas por tipo:** "baixada", "já existe na pasta", "baixada em outra pasta", "só não baixadas" e a contagem de "Baixar selecionadas" olham o tipo que cada linha vai baixar (o áudio baixado não conta para o vídeo). A marca do vídeo é "vídeo baixado".
 - **Dublagem automática:** vídeos dublados pelo YouTube trazem uma faixa de áudio por idioma (ids `251-0`…`251-20`, `139-0`…). Cada formato tem o campo `original`, preenchido por `markOriginal()` (`shared/tracks.ts`):
   - com a marca `original` no `format_note` (o yt-dlp a põe quando há várias faixas), só essas faixas são originais (dublagens e audiodescrição ficam de fora);
   - sem a marca, vale o idioma do `bestaudio`; sem idioma, tudo é original (vídeo comum).

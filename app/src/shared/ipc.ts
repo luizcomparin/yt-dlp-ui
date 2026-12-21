@@ -83,6 +83,15 @@ export type YtdlpChannel = 'stable' | 'nightly'
 /** Preferência de formato de áudio (R1). Sempre sem recodificar. */
 export type AudioPreference = 'best' | 'opus' | 'm4a'
 
+/** O que baixar: só o áudio (padrão do app) ou o vídeo (com o melhor áudio original). */
+export type MediaKind = 'audio' | 'video'
+
+/** Qualidade máxima do vídeo (lado menor do quadro, como o YouTube rotula). É um teto: sem ela, vem a melhor abaixo. */
+export type VideoQuality = 'best' | '2160' | '1440' | '1080' | '720' | '480' | '360'
+
+/** Contêiner do vídeo final (`--merge-output-format`). */
+export type VideoContainer = 'mp4' | 'mkv'
+
 export interface Settings {
   /** Pasta de destino dos downloads. */
   outputDir: string
@@ -92,6 +101,12 @@ export interface Settings {
   cropThumbnail: boolean
   /** Formato preferido: melhor disponível, opus ou m4a (R1). */
   audioFormat: AudioPreference
+  /** Tipo padrão de download: áudio ou vídeo. */
+  mediaType: MediaKind
+  /** Qualidade máxima padrão do vídeo. */
+  videoQuality: VideoQuality
+  /** Contêiner do vídeo: mp4 (compatível) ou mkv. */
+  videoContainer: VideoContainer
   /** Caminho customizado do ffmpeg (binário ou pasta). `null` = automático. */
   ffmpegPath: string | null
   /** Canal de atualização do yt-dlp. */
@@ -131,6 +146,9 @@ export type CookieBrowser = 'firefox' | 'chrome' | 'edge' | 'brave' | 'opera' | 
 /** Configurações que um preset guarda/aplica (pasta de destino e caminhos ficam de fora). */
 export const PRESET_KEYS = [
   'audioFormat',
+  'mediaType',
+  'videoQuality',
+  'videoContainer',
   'cropThumbnail',
   'outputTemplate',
   'numberFiles',
@@ -196,6 +214,8 @@ export interface QueueJob {
   title: string
   /** Ordem global na fila (menor = antes). */
   position: number
+  /** Áudio ou vídeo. */
+  media: MediaKind
   status: JobStatus
   attempts: number
   progress: DownloadProgress | null
@@ -226,12 +246,19 @@ export interface EnqueueItem {
   url: string
   title: string
   playlistId: string | null
-  /** Escolha manual de formato (format_id). `undefined` = preferência das configurações. */
-  formatId?: string
+  /** O que baixar (plano da UI: escolha da linha, regra ou padrão). `undefined` = padrão das configurações. */
+  download?: EnqueueDownload
   /** Número do arquivo com "Numerar arquivos" (posição na ordem escolhida). `undefined` = posição no lote. */
   number?: number
   /** Total usado na largura do número (tamanho da playlist). */
   numberTotal?: number
+}
+
+export interface EnqueueDownload {
+  media: MediaKind
+  /** Expressão `-f`. */
+  format: string
+  container: VideoContainer | null
 }
 
 export type QueueEvent =
@@ -240,7 +267,7 @@ export type QueueEvent =
   | { type: 'removed'; ids: string[] }
   | { type: 'state'; state: QueueState }
   /** Um vídeo foi gravado no archive (baixado) — para atualizar a marca "baixada". */
-  | { type: 'archived'; outputDir: string; videoId: string }
+  | { type: 'archived'; outputDir: string; videoId: string; media: MediaKind }
 
 // ---------- playlist ----------
 
@@ -271,6 +298,27 @@ export interface AudioFormat {
   original: boolean
 }
 
+/**
+ * Formato só de vídeo (sem áudio) do YouTube. O download junta o vídeo com o melhor áudio original.
+ * Formatos HLS (m3u8) e os que já vêm com áudio (ex.: 18, cujo áudio pode ser de uma dublagem) ficam de fora.
+ */
+export interface VideoFormat {
+  formatId: string
+  ext: string
+  vcodec: string
+  width: number | null
+  height: number | null
+  /** Qualidade nominal do YouTube ("1080p"): lado menor do quadro, vem do format_note. */
+  quality: number | null
+  fps: number | null
+  /** kbps */
+  tbr: number | null
+  filesize: number | null
+  filesizeIsEstimate: boolean
+  /** 'SDR', 'HDR10'… */
+  dynamicRange: string | null
+}
+
 export interface Track {
   /**
    * Identidade da linha na playlist (o vídeo ORIGINAL). Mantém posição, seleção e formato escolhido.
@@ -295,6 +343,8 @@ export interface Track {
   sizeIsEstimate: boolean
   bestFormat: AudioFormat | null
   formats: AudioFormat[]
+  /** Formatos de vídeo. `null` = enriquecido antes de o app guardar vídeo (precisa enriquecer de novo para baixar vídeo com qualidade escolhida). */
+  videoFormats: VideoFormat[] | null
   enrichedAt: number | null
   /** Preenchido quando a faixa foi substituída: dados do vídeo original da playlist. */
   replacedFrom: ReplacedFrom | null
@@ -411,11 +461,11 @@ export interface CookiesTestResult {
 
 /** O que já existe numa pasta de destino (sincronização e duplicadas, R9/R14). */
 export interface FolderInfo {
-  /** Vídeos no download archive da pasta. */
+  /** Vídeos nos download archives da pasta, como `mediaKey` (áudio: id; vídeo: "video:" + id). */
   archivedIds: string[]
-  /** Chaves de nome (shared/duplicates.fileKey) dos arquivos de áudio da pasta → nome do arquivo. */
+  /** Chaves de nome (shared/duplicates.mediaFileKey: áudio puro, vídeo com "video:") dos arquivos da pasta → nome do arquivo. */
   fileKeys: Record<string, string>
-  /** Vídeos já baixados pelo app em OUTRA pasta (videoId → pasta). */
+  /** Baixados pelo app em OUTRA pasta (`mediaKey` → pasta). */
   elsewhere: Record<string, string>
 }
 

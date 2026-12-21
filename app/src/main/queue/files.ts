@@ -1,10 +1,14 @@
 import { readFile, rm } from 'node:fs/promises'
 import { join, parse, resolve } from 'node:path'
+import type { MediaKind } from '@shared/ipc'
 
 /** Nome do download archive do yt-dlp, um por pasta de destino (R9). */
 export const ARCHIVE_NAME = '.yt-dlp-archive.txt'
+/** Archive dos vídeos: separado, para baixar o vídeo de uma música que já está na pasta como áudio (e vice-versa). */
+export const VIDEO_ARCHIVE_NAME = '.yt-dlp-archive-video.txt'
 
-export const archiveFileFor = (outputDir: string): string => join(outputDir, ARCHIVE_NAME)
+export const archiveFileFor = (outputDir: string, media: MediaKind = 'audio'): string =>
+  join(outputDir, media === 'video' ? VIDEO_ARCHIVE_NAME : ARCHIVE_NAME)
 
 /** Converte o conteúdo do archive ("youtube <id>" por linha) em ids do YouTube. */
 export function parseArchive(content: string): string[] {
@@ -16,9 +20,9 @@ export function parseArchive(content: string): string[] {
   return ids
 }
 
-export async function readArchiveIds(outputDir: string): Promise<string[]> {
+export async function readArchiveIds(outputDir: string, media: MediaKind = 'audio'): Promise<string[]> {
   try {
-    return parseArchive(await readFile(archiveFileFor(outputDir), 'utf8'))
+    return parseArchive(await readFile(archiveFileFor(outputDir, media), 'utf8'))
   } catch {
     return [] // ainda não existe
   }

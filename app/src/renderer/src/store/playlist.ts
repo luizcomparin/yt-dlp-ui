@@ -1,9 +1,11 @@
 import { create } from 'zustand'
-import type { PlaylistEvent, PlaylistInfo, Track } from '@shared/ipc'
+import type { MediaKind, PlaylistEvent, PlaylistInfo, Track } from '@shared/ipc'
+import { choiceKind, mediaKey } from '@shared/media'
 import { CUSTOM_SORT_ID, isUnavailable, moveToPosition, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
 import { nameKey } from '@shared/duplicates'
 import { rebuildOrder, reindex, summarize, withoutRows, type Source } from '@renderer/lib/sources'
 import { savedCustomOrder, savedSelection } from './session'
+import { mediaDefaultsOf, useSettings } from './settings'
 
 export { isUnavailable }
 export type { Source }
@@ -53,14 +55,17 @@ interface PlaylistState {
   availabilityFilter: AvailabilityFilter
   /** Seleção para download (rowId → true). */
   selected: Record<string, boolean>
-  /** Escolha manual de formato por faixa (rowId → format_id). */
+  /**
+   * Escolha de formato por faixa (rowId → escolha): format_id exato (select da linha) ou regra
+   * aplicada à seleção ("rule:video:720"…). Ver shared/media.ts.
+   */
   formatOverride: Record<string, string>
   lastClicked: string | null
-  /** Vídeos já baixados na pasta de destino atual (download archive, R9). */
+  /** Já baixados na pasta de destino atual (download archives, R9), por `mediaKey` (áudio: id; vídeo: "video:" + id). */
   archived: Record<string, true>
-  /** Arquivos de áudio da pasta por chave de nome (duplicadas por nome, R14). */
+  /** Arquivos de mídia da pasta por chave de nome (duplicadas por nome, R14); vídeos com "video:". */
   fileKeys: Record<string, string>
-  /** Baixadas pelo app em outra pasta (videoId → pasta). */
+  /** Baixadas pelo app em outra pasta (`mediaKey` → pasta). */
   elsewhere: Record<string, string>
 
   /** Adiciona o link à lista (ou atualiza, se já estiver nela). Com outro carregando, entra na espera. */
@@ -69,6 +74,11 @@ interface PlaylistState {
   restore(urls: string[]): void
   /** Recarrega todas as fontes ignorando o cache. */
   refreshAll(): void
+  /**
+   * Busca os formatos de vídeo das faixas do cache antigo (enriquecidas antes de o app guardar vídeo).
+   * Recarrega só os links com faixas assim; com o tipo Vídeo nas configurações, o main enriquece só elas.
+   */
+  fetchVideoInfo(): void
   /** Para o carregamento atual e descarta os que estavam esperando. */
   cancel(): Promise<void>
   /** Tira um link (e as faixas que vieram dele) da lista. */
@@ -90,9 +100,11 @@ interface PlaylistState {
   setSelected(ids: string[], value: boolean): void
   invertSelection(ids: string[]): void
   setFormatOverride(videoId: string, formatId: string | null): void
+  /** Aplica a mesma escolha (regra) a várias faixas; `null` volta ao padrão. */
+  setFormatOverrides(rowIds: string[], choice: string | null): void
   /** Relê archive, arquivos da pasta e downloads em outras pastas (ao trocar de pasta, carregar playlist ou terminar downloads). */
   refreshFolder(outputDir: string): Promise<void>
-  markArchived(ids: string[]): void
+  markArchived(ids: string[], media: MediaKind): void
   /** Substitui uma linha (após substituir/desfazer substituição). */
   setRow(t: Track): void
   /** Linha com a janela "substituir" aberta. */
@@ -100,16 +112,25 @@ interface PlaylistState {
   setReplacing(rowId: string | null): void
 }
 
-/** Arquivo da pasta com o mesmo nome do título (possível duplicada, R14), ou null. */
-export const fileMatch = (t: Track, fileKeys: Record<string, string>): string | null => fileKeys[nameKey(t.title)] ?? null
+/** Arquivo da pasta com o mesmo nome do título e do mesmo tipo (possível duplicada, R14), ou null. */
+export const fileMatch = (t: Track, fileKeys: Record<string, string>, media: MediaKind = 'audio'): string | null =>
+  fileKeys[mediaKey(media, nameKey(t.title))] ?? null
 
-/** Já está na pasta: no archive (baixada pelo app) ou arquivo com o mesmo nome (R9/R14). */
-export const alreadyInFolder = (t: Track, s: { archived: Record<string, true>; fileKeys: Record<string, string> }): boolean =>
-  !!s.archived[t.videoId] || !!fileMatch(t, s.fileKeys)
+type FolderMarks = Pick<PlaylistState, 'archived' | 'fileKeys' | 'formatOverride'>
+
+/** Tipo (áudio/vídeo) que a linha vai baixar: escolha da linha ou padrão das configurações. */
+export const rowMedia = (t: Track, s: Pick<PlaylistState, 'formatOverride'>): MediaKind =>
+  choiceKind(t, mediaDefaultsOf(useSettings.getState().settings), s.formatOverride[t.rowId])
+
+/** Já está na pasta, no tipo que a linha vai baixar: no archive (baixada pelo app) ou arquivo com o mesmo nome (R9/R14). */
+export const alreadyInFolder = (t: Track, s: FolderMarks, media: MediaKind = rowMedia(t, s)): boolean =>
+  !!s.archived[mediaKey(media, t.videoId)] || !!fileMatch(t, s.fileKeys, media)
+
+/** Faixa disponível do cache antigo, sem os formatos de vídeo. */
+export const missingVideoInfo = (t: Track): boolean => t.videoFormats == null && t.enrichedAt != null && t.availability === 'available'
 
 /** Seleção padrão de uma faixa nova: disponível e ainda não presente na pasta. */
-const defaultSelected = (t: Track, s: { archived: Record<string, true>; fileKeys: Record<string, string> }): boolean =>
-  !isUnavailable(t.availability) && !alreadyInFolder(t, s)
+const defaultSelected = (t: Track, s: FolderMarks): boolean => !isUnavailable(t.availability) && !alreadyInFolder(t, s)
 
 const cleanError = (e: unknown): string =>
   (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -245,6 +266,20 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     const [first, ...rest] = get().sources.map((x) => ({ url: x.url, refresh: true, quiet: true }))
     if (!first || get().loadingUrl) return
     set({ pending: rest })
+    void start(first)
+  },
+
+  fetchVideoInfo: () => {
+    const s = get()
+    const urls = [...new Set(Object.values(s.tracks).filter(missingVideoInfo).map((t) => s.rowSource[t.rowId]).filter(Boolean))]
+    const loads = urls.filter((url) => url !== s.loadingUrl && !s.pending.some((p) => p.url === url)).map((url) => ({ url, refresh: false, quiet: true }))
+    if (!loads.length) return
+    if (s.loadingUrl) {
+      set({ pending: [...s.pending, ...loads] })
+      return
+    }
+    const [first, ...rest] = loads
+    set({ pending: [...s.pending, ...rest] })
     void start(first)
   },
 
@@ -405,14 +440,14 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     })
   },
 
-  markArchived: (ids) =>
+  markArchived: (ids, media) =>
     set((s) => {
       const archived = { ...s.archived }
       const selected = { ...s.selected }
       const done = new Set(ids)
-      for (const id of ids) archived[id] = true
-      // baixou: sai da seleção (a linha pode ter outro rowId se for uma substituição)
-      for (const [rowId, t] of Object.entries(s.tracks)) if (done.has(t.videoId)) selected[rowId] = false
+      for (const id of ids) archived[mediaKey(media, id)] = true
+      // baixou: sai da seleção, se a linha baixa esse tipo (a linha pode ter outro rowId se for uma substituição)
+      for (const [rowId, t] of Object.entries(s.tracks)) if (done.has(t.videoId) && rowMedia(t, s) === media) selected[rowId] = false
       return { archived, selected }
     }),
 
@@ -436,6 +471,16 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
       const formatOverride = { ...s.formatOverride }
       if (formatId) formatOverride[videoId] = formatId
       else delete formatOverride[videoId]
+      return { formatOverride }
+    }),
+
+  setFormatOverrides: (rowIds, choice) =>
+    set((s) => {
+      const formatOverride = { ...s.formatOverride }
+      for (const id of rowIds) {
+        if (choice) formatOverride[id] = choice
+        else delete formatOverride[id]
+      }
       return { formatOverride }
     })
   }

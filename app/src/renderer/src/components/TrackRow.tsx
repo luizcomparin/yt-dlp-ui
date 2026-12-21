@@ -1,23 +1,26 @@
 import { memo, useMemo, useState } from 'react'
-import type { AudioFormat, Availability } from '@shared/ipc'
-import { formatLabel, groupFormats, isUnavailable, needsReplacement, pickFormat } from '@shared/tracks'
+import type { AudioFormat, Availability, MediaKind, Track, VideoFormat } from '@shared/ipc'
+import { formatLabel, groupFormats, isUnavailable, needsReplacement } from '@shared/tracks'
+import { choiceKind, mediaKey, parseRule, planDownload, ruleLabel, sortVideoFormats, videoCodecName, videoQualityLabel, type DownloadPlan } from '@shared/media'
 import { fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
-import { useSettings } from '@renderer/store/settings'
+import { useMediaDefaults, useSettings } from '@renderer/store/settings'
 import { useQueue } from '@renderer/store/queue'
 import { currentOrderedTracks } from '@renderer/store/useVisibleTracks'
 import { formatBytes, formatDate, formatDuration } from '@renderer/lib/format'
 import { Icon } from './ui'
 
 /** Status do download desta faixa (fila ou archive), exibido ao lado do título. Usa o vídeo EFETIVO (substituto, se houver). */
-function useDownloadBadge(rowId: string): { label: string; cls: string; title?: string; pct?: number } | null {
+function useDownloadBadge(rowId: string, media: MediaKind): { label: string; cls: string; title?: string; pct?: number } | null {
   const videoId = usePlaylist((s) => s.tracks[rowId]?.videoId ?? rowId)
+  // marcas do tipo que a linha vai baixar: o áudio baixado não conta para o vídeo, e vice-versa
+  const key = mediaKey(media, videoId)
   const job = useQueue((s) => {
-    const id = s.byVideo[videoId]
+    const id = s.byVideo[key]
     return id ? s.jobs[id] : undefined
   })
-  const archived = usePlaylist((s) => !!s.archived[videoId])
-  const sameName = usePlaylist((s) => (s.tracks[rowId] ? fileMatch(s.tracks[rowId], s.fileKeys) : null))
-  const elsewhere = usePlaylist((s) => s.elsewhere[videoId])
+  const archived = usePlaylist((s) => !!s.archived[key])
+  const sameName = usePlaylist((s) => (s.tracks[rowId] ? fileMatch(s.tracks[rowId], s.fileKeys, media) : null))
+  const elsewhere = usePlaylist((s) => s.elsewhere[key])
   const outputDir = useSettings((s) => s.settings?.outputDir)
   if (job) {
     switch (job.status) {
@@ -39,7 +42,7 @@ function useDownloadBadge(rowId: string): { label: string; cls: string; title?: 
   }
   // job concluído só conta se foi na pasta atual (trocar a pasta muda o que está "baixado")
   const doneHere = (job?.status === 'done' || job?.status === 'skipped') && job.outputDir === outputDir
-  if (archived || doneHere) return { label: 'baixada', cls: 'bg-emerald-500/15 text-emerald-300' }
+  if (archived || doneHere) return { label: media === 'video' ? 'vídeo baixado' : 'baixada', cls: 'bg-emerald-500/15 text-emerald-300' }
   // R14: arquivo com o mesmo nome na pasta (baixado fora do app ou antes do histórico)
   if (sameName) return { label: 'já existe na pasta', cls: 'bg-amber-500/15 text-amber-300', title: `Arquivo com o mesmo nome: ${sameName}` }
   if (elsewhere) return { label: 'baixada em outra pasta', cls: 'bg-white/10 text-white/50', title: elsewhere }
@@ -64,7 +67,7 @@ export const COLS = {
   // escondida quando a tabela é estreita (container query no PlaylistView)
   date: 'w-20 hidden @4xl:block',
   duration: 'w-14',
-  format: 'w-24',
+  format: 'w-28',
   size: 'w-16',
   action: 'w-7'
 }
@@ -121,35 +124,64 @@ function PositionCell({ rowId, position, total, playlistIndex, className }: { ro
   )
 }
 
-/** Select de formato da faixa: faixas originais primeiro, dublagens automáticas agrupadas por idioma. */
-function FormatSelect({ formats, current, override, onChange }: {
-  formats: AudioFormat[]
-  current: AudioFormat | null
+/**
+ * Select de formato da faixa: vídeo (por qualidade), áudio original e dublagens por idioma.
+ * O 1º item é o padrão (ou a regra aplicada à seleção), mostrando o que vai ser baixado.
+ */
+function FormatSelect({ t, plan, override, onChange }: {
+  t: Track
+  plan: DownloadPlan
   override: string | undefined
-  onChange: (formatId: string | null) => void
+  onChange: (choice: string | null) => void
 }) {
-  const groups = useMemo(() => groupFormats(formats), [formats])
-  const option = (f: AudioFormat) => (
+  const container = plan.container ?? 'mp4'
+  const groups = useMemo(() => groupFormats(t.formats), [t.formats])
+  const videos = useMemo(() => sortVideoFormats(t.videoFormats ?? [], container), [t.videoFormats, container])
+  const rule = parseRule(override)
+  const audioOption = (f: AudioFormat) => (
     <option key={f.formatId} value={f.formatId}>
       {formatLabel(f)} · {f.ext}
     </option>
   )
+  const videoOption = (f: VideoFormat) => (
+    <option key={f.formatId} value={f.formatId}>
+      {videoQualityLabel(f)} · {videoCodecName(f)}
+    </option>
+  )
+  const warn = plan.missingQuality != null || plan.needsVideoInfo
+  const title = plan.missingQuality
+    ? `${plan.missingQuality}p não existe neste vídeo: vai baixar ${plan.label}, a melhor qualidade abaixo`
+    : plan.needsVideoInfo
+      ? 'Os detalhes de vídeo desta faixa ainda não foram buscados (carregue o link de novo). O download usa a melhor qualidade até o limite escolhido.'
+      : rule
+        ? `Formato desta faixa (${ruleLabel(rule)}, aplicado à seleção)`
+        : 'Formato desta faixa'
+  const color = warn ? 'border-amber-500/50 text-amber-300' : override ? 'border-blue-500/50 text-blue-300' : 'border-white/10 text-white/70'
   return (
     <select
-      className={`w-full rounded-md border bg-[#0f1318] px-1.5 py-1 text-[11px] outline-none hover:border-white/25 focus:border-blue-500/70 ${override ? 'border-blue-500/50 text-blue-300' : 'border-white/10 text-white/70'}`}
+      className={`w-full rounded-md border bg-[#0f1318] px-1.5 py-1 text-[11px] outline-none hover:border-white/25 focus:border-blue-500/70 ${color}`}
       value={override ?? ''}
       onChange={(e) => onChange(e.target.value || null)}
-      title="Formato desta faixa"
+      title={title}
     >
-      <option value="">{current ? formatLabel(current) : 'auto'}</option>
-      {groups.dubbed.length === 0 ? (
-        groups.original.map(option)
+      {/* sem escolha: o padrão; com regra: o resultado dela (escolher o 1º item volta ao padrão) */}
+      {rule ? (
+        <>
+          <option value={override}>{plan.missingQuality ? `↓ ${plan.label}` : plan.label}</option>
+          <option value="">padrão</option>
+        </>
+      ) : (
+        <option value="">{!override && plan.missingQuality ? `↓ ${plan.label}` : override ? 'padrão' : plan.label}</option>
+      )}
+      {videos.length > 0 && <optgroup label="Vídeo">{videos.map(videoOption)}</optgroup>}
+      {groups.dubbed.length === 0 && videos.length === 0 ? (
+        groups.original.map(audioOption)
       ) : (
         <>
-          <optgroup label="Original">{groups.original.map(option)}</optgroup>
+          <optgroup label={groups.dubbed.length ? 'Áudio original' : 'Áudio'}>{groups.original.map(audioOption)}</optgroup>
           {groups.dubbed.map((g) => (
-            <optgroup key={g.language} label={`Dublado: ${g.language}`}>
-              {g.formats.map(option)}
+            <optgroup key={g.language} label={`Áudio dublado: ${g.language}`}>
+              {g.formats.map(audioOption)}
             </optgroup>
           ))}
         </>
@@ -166,25 +198,24 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
   const setReplacing = usePlaylist((s) => s.setReplacing)
   const toggle = usePlaylist((s) => s.toggle)
   const setFormatOverride = usePlaylist((s) => s.setFormatOverride)
-  const pref = useSettings((s) => s.settings?.audioFormat ?? 'best')
+  const defaults = useMediaDefaults()
   const numberMode = useSettings((s) => s.settings?.numberMode ?? 'batch')
   const playlistId = usePlaylist((s) => playlistIdOf(s, rowId))
-  const dl = useDownloadBadge(rowId)
-  if (!t) return null
+  const plan = useMemo(() => (t ? planDownload(t, defaults, override) : null), [t, defaults, override])
+  const dl = useDownloadBadge(rowId, t ? choiceKind(t, defaults, override) : defaults.mediaType)
+  if (!t || !plan) return null
 
   const blocked = isUnavailable(t.availability)
   const dim = blocked ? 'opacity-45' : ''
   // mesma regra do filtro "Precisam substituir"
   const replaceable = needsReplacement(t)
   const badge = BADGE[t.availability]
-  const fmt = pickFormat(t, pref, override)
-  const size = fmt?.filesize ?? t.sizeBytes
-  const sizeEstimate = fmt ? fmt.filesizeIsEstimate : t.sizeIsEstimate
+  const { size, sizeIsEstimate: sizeEstimate } = plan
 
   const download = (): void => {
     // só esta faixa: por lote vira "01"; pela posição, o número da coluna #
     const n = numberMode === 'position' ? { number: position, numberTotal: total } : { number: 1, numberTotal: 1 }
-    void window.api.queue.add([{ videoId: t.videoId, url: t.url, title: t.title, playlistId, formatId: override, ...n }])
+    void window.api.queue.add([{ videoId: t.videoId, url: t.url, title: t.title, playlistId, download: { media: plan.kind, format: plan.format, container: plan.container }, ...n }])
   }
 
   return (
@@ -258,13 +289,8 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
           >
             ⇄ substituir
           </button>
-        ) : t.formats.length > 0 ? (
-          <FormatSelect
-            formats={t.formats}
-            current={fmt}
-            override={override}
-            onChange={(id) => setFormatOverride(rowId, id)}
-          />
+        ) : t.formats.length > 0 || (t.videoFormats?.length ?? 0) > 0 ? (
+          <FormatSelect t={t} plan={plan} override={override} onChange={(id) => setFormatOverride(rowId, id)} />
         ) : (
           <span className="text-white/20">—</span>
         )}

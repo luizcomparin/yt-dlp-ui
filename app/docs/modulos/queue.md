@@ -102,7 +102,8 @@ Perfis em `src/shared/antiblock.ts`. Valem para o download e para o enriquecimen
 **Limite de velocidade:** `--limit-rate`, opcional.
 
 ## Sincronizar (R9)
-- **Archive:** cada pasta de destino tem um `.yt-dlp-archive.txt` (download archive do yt-dlp, uma linha `youtube <id>` por vídeo baixado).
+- **Archive:** cada pasta de destino tem um `.yt-dlp-archive.txt` (download archive do yt-dlp, uma linha `youtube <id>` por vídeo baixado) para o áudio e um `.yt-dlp-archive-video.txt` para os vídeos. Assim o vídeo de uma música já baixada como áudio não é pulado ([ADR 0008](../decisoes/0008-video-e-formato-por-faixa.md)).
+- **Tipo do job:** cada job tem `media` (`audio`/`video`) e `container`. A UI manda o plano pronto (`EnqueueItem.download`, ver [media](media.md)). Duplicata na fila = mesmo vídeo, **mesmo tipo** e mesma pasta. Re-tentar um erro pelo "Baixar selecionadas" usa o formato pedido agora. A fila mostra a etiqueta "vídeo".
 - **Na tabela:** faixas no archive aparecem como **"✓ baixada"** e já vêm **desmarcadas**.
   - O botão "só não baixadas" refaz essa seleção.
   - O cabeçalho mostra "N já baixadas".

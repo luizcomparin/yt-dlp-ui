@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
+import type { EnqueueDownload } from '@shared/ipc'
 import { AVAILABILITY_FILTERS, CUSTOM_SORT_ID, CUSTOM_SORT_LABEL, isUnavailable, matchesAvailability, numberPrefix, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
 import { alreadyInFolder, fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
-import { useSettings } from '@renderer/store/settings'
+import { mediaDefaultsOf, useMediaDefaults, useSettings } from '@renderer/store/settings'
+import { AUDIO_PREF_LABEL, choiceKind, mediaKey, parseRule, planDownload, ruleChoice, ruleLabel, VIDEO_QUALITIES } from '@shared/media'
 import { useQueue } from '@renderer/store/queue'
 import { useErrorVideoIds, useOrderedTracks, useSelectionSummary, useVisibleTracks, writeCurrentM3u } from '@renderer/store/useVisibleTracks'
 import { formatBytes, formatDuration } from '@renderer/lib/format'
@@ -35,6 +37,11 @@ function TechDetails({ details }: { details: string[] }) {
   )
 }
 
+/** Valor do item "voltar ao padrão" no select de formato da seleção (não é uma regra: limpa a escolha). */
+const RESET_CHOICE = 'reset'
+
+const toDownload = (p: ReturnType<typeof planDownload>): EnqueueDownload => ({ media: p.kind, format: p.format, container: p.container })
+
 export function PlaylistView() {
   const playlist = usePlaylist((s) => s.playlist)
   const order = usePlaylist((s) => s.order)
@@ -66,6 +73,10 @@ export function PlaylistView() {
   const positions = useMemo(() => new Map(ordered.map((t, i) => [t.rowId, i + 1])), [ordered])
   const errorVideoIds = useErrorVideoIds()
   const selection = useSelectionSummary()
+  const defaults = useMediaDefaults()
+  const overrides = usePlaylist((s) => s.formatOverride)
+  /** Chave das marcas da linha: o vídeo efetivo (substituto, se houver) no tipo que a linha vai baixar. */
+  const keyOf = (t: (typeof tracks)[string]): string => mediaKey(choiceKind(t, defaults, overrides[t.rowId]), t.videoId)
   const [notice, setNotice] = useState<string | null>(null)
 
   const stats = useMemo(() => {
@@ -79,12 +90,13 @@ export function PlaylistView() {
       if (!t) continue
       if (isUnavailable(t.availability)) unavailable++
       if (t.availability === 'pending') pending++
-      if (archived[t.videoId]) downloaded++ // vídeo efetivo (substituto, se houver)
-      else if (fileMatch(t, fileKeys)) sameName++
+      const media = choiceKind(t, defaults, overrides[t.rowId])
+      if (archived[mediaKey(media, t.videoId)]) downloaded++ // vídeo efetivo (substituto, se houver)
+      else if (fileMatch(t, fileKeys, media)) sameName++
       for (const f of AVAILABILITY_FILTERS) if (matchesAvailability(t, f.id, errorVideoIds)) byFilter[f.id]++
     }
     return { unavailable, pending, downloaded, sameName, byFilter }
-  }, [order, tracks, archived, fileKeys, errorVideoIds])
+  }, [order, tracks, archived, fileKeys, errorVideoIds, defaults, overrides])
 
   // selecionadas que ainda NÃO estão na fila (pendentes/concluídas) nem baixadas — erros contam (serão re-tentados no lugar)
   const queueJobs = useQueue((s) => s.jobs)
@@ -97,8 +109,9 @@ export function PlaylistView() {
     let retry = 0
     const batch: string[] = []
     for (const t of visible) {
-      if (!selectedMap[t.rowId] || isUnavailable(t.availability) || archived[t.videoId]) continue
-      const jid = queueByVideo[t.videoId]
+      const key = keyOf(t)
+      if (!selectedMap[t.rowId] || isUnavailable(t.availability) || archived[key]) continue
+      const jid = queueByVideo[key]
       const j = jid ? queueJobs[jid] : undefined
       if (j && j.outputDir === outputDir) {
         if (j.status === 'error') retry++
@@ -107,7 +120,7 @@ export function PlaylistView() {
       batch.push(t.rowId)
     }
     return { newToDownload: batch.length + retry, batch }
-  }, [visible, selectedMap, archived, queueByVideo, queueJobs, outputDir])
+  }, [visible, selectedMap, archived, queueByVideo, queueJobs, outputDir, defaults, overrides])
 
   // numeração dos arquivos ("Numerar arquivos"): mesmo número na prévia do título e no download
   const numberFiles = useSettings((s) => !!s.settings?.numberFiles)
@@ -125,10 +138,12 @@ export function PlaylistView() {
   const enqueueSelected = async (): Promise<void> => {
     const st = usePlaylist.getState()
     const { selected, formatOverride } = st
+    const d = mediaDefaultsOf(useSettings.getState().settings)
     const items = visible
       .filter((t) => selected[t.rowId] && !isUnavailable(t.availability))
       .map((t) => ({
-        videoId: t.videoId, url: t.url, title: t.title, playlistId: playlistIdOf(st, t.rowId), formatId: formatOverride[t.rowId],
+        videoId: t.videoId, url: t.url, title: t.title, playlistId: playlistIdOf(st, t.rowId),
+        download: toDownload(planDownload(t, d, formatOverride[t.rowId])),
         // fora de `numbering` (lote): já na fila/baixadas/re-tentativas, que não geram arquivo novo
         number: numbering.get(t.rowId)?.number, numberTotal: numbering.get(t.rowId)?.total
       }))
@@ -147,6 +162,29 @@ export function PlaylistView() {
     setSelected(ids, false)
     const s = usePlaylist.getState()
     setSelected(ids.filter((id) => s.tracks[id] && !alreadyInFolder(s.tracks[id], s)), true)
+  }
+
+  /** Aplica a mesma regra de formato às selecionadas (todas, não só as visíveis); vazio volta ao padrão. */
+  const applyFormat = (choice: string): void => {
+    const st = usePlaylist.getState()
+    const ids = Object.keys(st.selected).filter((id) => st.selected[id] && st.tracks[id])
+    if (!ids.length) return
+    st.setFormatOverrides(ids, choice === RESET_CHOICE ? null : choice)
+    const rule = parseRule(choice)
+    if (!rule) {
+      setNotice(`${ids.length} ${ids.length === 1 ? 'faixa voltou' : 'faixas voltaram'} ao formato padrão.`)
+    } else {
+      const d = mediaDefaultsOf(useSettings.getState().settings)
+      const plans = ids.map((id) => planDownload(st.tracks[id], d, choice))
+      const below = plans.filter((p) => p.missingQuality).length
+      const unknown = plans.filter((p) => p.needsVideoInfo).length
+      setNotice(
+        `${ruleLabel(rule)}: aplicado a ${ids.length} ${ids.length === 1 ? 'faixa' : 'faixas'}.` +
+          (below ? ` ${below} não ${below === 1 ? 'tem' : 'têm'} ${rule.kind === 'video' ? `${rule.quality}p` : 'essa qualidade'} e ${below === 1 ? 'vai' : 'vão'} baixar a melhor abaixo (em âmbar na coluna Formato).` : '') +
+          (unknown ? ` ${unknown} ainda sem detalhes de vídeo: a qualidade exata aparece depois de buscar os detalhes.` : '')
+      )
+    }
+    setTimeout(() => setNotice(null), 8000)
   }
 
   const makeM3u = async (): Promise<void> => {
@@ -312,6 +350,28 @@ export function PlaylistView() {
           </button>
           <button className={ui.ghost} onClick={() => invertSelection(visibleIds)}>inverter</button>
         </div>
+        <select
+          className={`${ui.field} w-28`}
+          value=""
+          disabled={selection.count === 0}
+          onChange={(e) => applyFormat(e.target.value)}
+          title="Aplica o mesmo formato a todas as selecionadas. Vídeos sem a qualidade escolhida baixam a melhor abaixo."
+        >
+          <option value="" disabled hidden>Formato…</option>
+          <optgroup label="Áudio">
+            {(['best', 'opus', 'm4a'] as const).map((pref) => (
+              <option key={pref} value={ruleChoice({ kind: 'audio', pref })}>{AUDIO_PREF_LABEL[pref]}</option>
+            ))}
+          </optgroup>
+          <optgroup label="Vídeo">
+            {VIDEO_QUALITIES.map((q) => (
+              <option key={q.value} value={ruleChoice({ kind: 'video', quality: q.value })}>
+                {q.value === 'best' ? 'melhor qualidade' : `até ${q.label}`}
+              </option>
+            ))}
+          </optgroup>
+          <option value={RESET_CHOICE}>voltar ao padrão</option>
+        </select>
         <span className="flex-1" />
         <button className={ui.ghost} onClick={() => void makeM3u()} title="Gera/atualiza a playlist .m3u8 na pasta de destino, na ordem exibida">
           <Icon name="playlist" /> M3U

@@ -14,6 +14,9 @@
 | `outputTemplate` | `%(title)s.%(ext)s` | Nome do arquivo |
 | `cropThumbnail` | `true` | Capa quadrada |
 | `audioFormat` | `best` | `best` / `opus` / `m4a` |
+| `mediaType` | `audio` | Tipo padrão: `audio` / `video` ([media](media.md)) |
+| `videoQuality` | `1080` | Teto do vídeo: `best` / `2160` / `1440` / `1080` / `720` / `480` / `360` |
+| `videoContainer` | `mp4` | `mp4` / `mkv` (`--merge-output-format`) |
 | `numberFiles` | `false` | Prefixo `001 - ` |
 | `numberMode` | `batch` | `batch` = 01… em cada lote baixado; `position` = posição na playlist (coluna #) |
 | `antiBlock` | `safe` | Perfil anti-bloqueio |

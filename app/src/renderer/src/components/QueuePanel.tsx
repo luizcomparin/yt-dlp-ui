@@ -76,7 +76,10 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
     </span>
   )
   const title = (cls: string): ReactNode => (
-    <span className={`min-w-0 flex-1 truncate ${cls}`} title={j.filePath ?? j.title}>{j.title}</span>
+    <span className={`min-w-0 flex-1 truncate ${cls}`} title={j.filePath ?? j.title}>
+      {j.media === 'video' && <span className="mr-1.5 rounded bg-violet-500/15 px-1 text-[10px] text-violet-300">vídeo</span>}
+      {j.title}
+    </span>
   )
   const folderBtn = j.filePath && (
     <button className={iconBtn} onClick={() => void window.api.shell.showItem(j.filePath!)} title="Mostrar o arquivo na pasta" aria-label="Mostrar na pasta">
