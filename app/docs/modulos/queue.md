@@ -58,11 +58,13 @@ Toda falha (`retry`, `rate-limit`, `error`) é registrada no [log de erros](erro
 Cada item da fila mostra, antes do título, **o mesmo "#" da tabela da playlist** quando a playlist do job está carregada (inclusive para faixas substituídas, pelo vídeo efetivo). Sem a playlist carregada, ou num vídeo avulso, mostra a posição na fila, em itálico. A dica ao passar o mouse diz qual dos dois é.
 
 ## Mostrar/ocultar e ordenar (painel da fila)
-Lógica pura em `src/renderer/src/lib/queueView.ts` (testes em `queueView.test.ts`). A escolha fica lembrada (`localStorage`: `queue.hidden`, `queue.sort`).
+Lógica pura em `src/renderer/src/lib/queueView.ts` (testes em `queueView.test.ts`). A escolha fica lembrada (`localStorage`: `queue.filter`, `queue.sort`).
 
-- **Contadores clicáveis:** "N baixando · N na fila · N pausados · N concluídos · N erros". Clicar **oculta ou mostra** aquele grupo, e o grupo oculto aparece riscado. Os grupos combinam livremente (ex.: só erros + na fila).
-  - "concluídos" inclui os já existentes (`skipped`).
-  - Se tudo ficar oculto, aparece "mostrar tudo".
+- **Abas de filtro:** "Tudo · Baixando · Na fila · (Pausados) · Concluídos · Erros", cada uma com a contagem. Uma aba por vez (antes eram contadores que ocultavam grupos combináveis; a [ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md) trocou pelo padrão de abas).
+  - "Concluídos" inclui os já existentes (`skipped`). "Pausados" só aparece quando há algum.
+  - Aba vazia mostra "mostrar tudo".
+- **Velocidade total** (soma dos downloads em andamento) ao lado do título "Fila".
+- **Itens:** o que está baixando vira um card com barra de progresso, velocidade e tempo restante; erro vira um card vermelho com a mensagem, **Tentar de novo**, "substituir" e "detalhes" (mensagem completa e comando); na fila, pausado e concluído ocupam uma linha só, com as ações (pausar/retomar, pasta, comando, remover) ao passar o mouse. A lista continua virtualizada, agora com a altura de cada item medida (`measureElement`).
 - **Ordenar** (empates mantêm a ordem da fila):
 
   | Opção | Critério |

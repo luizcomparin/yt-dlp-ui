@@ -83,7 +83,7 @@ Com **"Numerar arquivos na ordem escolhida"** ligado (configurações), o títul
 - **↓ de uma linha:** por download gera `01`; pela posição, o número da coluna #.
 
 ## Filtros (R6)
-- **"Exibir"** (`AvailabilityFilter` em `src/shared/tracks.ts`). Cada opção mostra a contagem.
+- **Abas de disponibilidade** (`AvailabilityFilter` em `src/shared/tracks.ts`; na UI, "Disponíveis", "Todas", "Precisam trocar", "Substituídas", "Erros"). Cada aba mostra a contagem.
 
   | Opção | Mostra |
   |---|---|
@@ -103,7 +103,7 @@ Com **"Numerar arquivos na ordem escolhida"** ligado (configurações), o títul
 | "só não baixadas" | Seleciona as visíveis que não estão no archive |
 | Faixa que se revela indisponível no enriquecimento | É desmarcada |
 | Shift + clique | Aplica o mesmo valor ao intervalo, **na ordem visível** |
-| Checkbox do cabeçalho, "marcar/desmarcar visíveis", "inverter" | Atuam só sobre as faixas visíveis (respeitam filtros e busca) |
+| Checkbox do cabeçalho, "Marcar: visíveis / nenhuma", "inverter" | Atuam só sobre as faixas visíveis (respeitam filtros e busca) |
 | Recarregar um link que já está na lista | Preserva a seleção e os formatos escolhidos |
 
 A barra inferior mostra a contagem, a duração e o tamanho total das selecionadas.
@@ -140,10 +140,18 @@ A barra inferior mostra a contagem, a duração e o tamanho total das selecionad
 As linhas são chaveadas por `rowId` (o vídeo original da playlist): ordem, seleção e formato manual. O vídeo a baixar é `videoId`, que difere de `rowId` quando a faixa foi [substituída](replace.md).
 
 ## Layout
-- **Painéis laterais retráteis** ("⚙" = dependências/configurações; "Downloads"), com estado lembrado no `localStorage` (`usePersistentState`).
-- O painel ⚙ abre sozinho se faltar yt-dlp ou ffmpeg.
-- **Coluna "Publicado"** se esconde quando a área da tabela fica estreita (container query `@4xl`), e as marcas de status ficam na 2ª linha da faixa ([extras](extras.md#r14--duplicadas)).
-- **Tabela virtualizada** com `@tanstack/react-virtual`, com linhas de altura fixa (52 px). Nas 637 faixas, só ~20 linhas existem no DOM.
+Visual definido na [ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md). Peças comuns (ícones SVG, interruptor, botões lado a lado, classes de campo/botão) ficam em `components/ui.tsx`.
+
+- **Cabeçalho:** botão da coluna lateral, logo, campo do link, **Carregar**, Console, CD / MP3, Erros (com a contagem de falhas em vermelho), engrenagem (abre o modal de [configurações](settings.md)) e **Fila** (mostra "N ativos").
+- **Três colunas:** coluna lateral (atalhos das configurações, ver [settings](settings.md)), lista no meio e [fila](queue.md) à direita. As duas laterais são retráteis, com estado lembrado no `localStorage` (`usePersistentState`: `ui.showSettings`, `ui.showQueue`).
+- **Dependências:** uma linha de status no pé da coluna lateral ("yt-dlp · ffmpeg · deno prontos" ou "faltando: …"), com o link "gerenciar"/"instalar", que abre o modal na aba Dependências. Se faltar yt-dlp ou ffmpeg, o modal abre sozinho nessa aba (uma vez por abertura do app).
+- **Cabeçalho da lista:** título, resumo colorido (faixas · baixadas em verde · indisponíveis em âmbar · "listando…" em azul com spinner), "Atualizar tudo"/"Parar", "Limpar lista" e os chips dos links.
+- **Barra de filtros:** busca, "Ordenar" e o filtro de disponibilidade como **abas** (Disponíveis, Todas, Precisam trocar; Substituídas e Erros só aparecem quando têm faixas). O formato padrão saiu daqui e foi para a coluna lateral e o modal.
+- **Coluna "Estado"** na tabela: a marca de download (na fila, baixando N% com barra de progresso, pausado, erro, baixada, já existe na pasta, baixada em outra pasta) e a de disponibilidade (privado, removido, indisponível, restrito). A marca "⇄ substituída" continua na 2ª linha, junto do canal.
+- **Coluna "Publicado"** se esconde quando a área da tabela fica estreita (container query `@4xl`).
+- **↓ de cada linha** aparece ao passar o mouse.
+- **Rodapé da lista:** contagem e totais da seleção; grupo "Marcar: visíveis / nenhuma / só não baixadas / inverter"; M3U; e só **Baixar selecionadas** com destaque. Avisos (faixas adicionadas, M3U salvo) aparecem numa faixa verde acima do rodapé.
+- **Tabela virtualizada** com `@tanstack/react-virtual`, com linhas de altura fixa (54 px). Nas 637 faixas, só ~20 linhas existem no DOM.
 
 ## Dependências
 `@tanstack/react-virtual`, `zustand`.

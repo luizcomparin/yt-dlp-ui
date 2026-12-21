@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import type { AudioPreference } from '@shared/ipc'
 import { AVAILABILITY_FILTERS, CUSTOM_SORT_ID, CUSTOM_SORT_LABEL, isUnavailable, matchesAvailability, numberPrefix, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
 import { alreadyInFolder, fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { useSettings } from '@renderer/store/settings'
@@ -10,14 +9,15 @@ import { useDelayed } from '@renderer/lib/useDelayed'
 import { TrackTable } from './TrackTable'
 import { Spinner } from './Spinner'
 import { ReplaceDialog } from './ReplaceDialog'
+import { Icon, Segmented, ui } from './ui'
 
-const control = 'rounded border border-white/10 bg-[#1a1d23] px-2 py-1 text-xs outline-none focus:border-sky-500'
-const button = 'shrink-0 rounded bg-white/10 px-2 py-1 text-xs hover:bg-white/20 disabled:opacity-40'
-
-const AUDIO_OPTIONS: Array<{ value: AudioPreference; label: string }> = [
-  { value: 'best', label: 'Melhor disponível' },
-  { value: 'opus', label: 'Opus (.opus)' },
-  { value: 'm4a', label: 'AAC (.m4a)' }
+/** Filtros de disponibilidade como abas. `always` = aparece mesmo sem faixas. */
+const FILTER_TABS: Array<{ id: AvailabilityFilter; label: string; title: string; always?: boolean }> = [
+  { id: 'available', label: 'Disponíveis', title: 'Só as faixas que podem ser baixadas', always: true },
+  { id: 'all', label: 'Todas', title: 'Todas as faixas da lista', always: true },
+  { id: 'needs-replacement', label: 'Precisam trocar', title: 'Privadas, removidas, bloqueadas e restritas sem formatos, ainda não substituídas', always: true },
+  { id: 'replaced', label: 'Substituídas', title: 'Faixas trocadas por outro vídeo' },
+  { id: 'errors', label: 'Erros', title: 'Faixas cujo download falhou' }
 ]
 
 /** Texto bruto do yt-dlp (erro original e avisos), recolhido para não poluir a tela. */
@@ -56,8 +56,6 @@ export function PlaylistView() {
   const filterText = usePlaylist((s) => s.filterText)
   const availabilityFilter = usePlaylist((s) => s.availabilityFilter)
   const { refreshAll, cancel, removeSource, clear, setSort, setFilterText, setAvailabilityFilter, setSelected, invertSelection } = usePlaylist.getState()
-  const audioFormat = useSettings((s) => s.settings?.audioFormat ?? 'best')
-  const saveSettings = useSettings((s) => s.save)
 
   const archived = usePlaylist((s) => s.archived)
   const replacing = usePlaylist((s) => s.replacing)
@@ -171,7 +169,13 @@ export function PlaylistView() {
   }
 
   if (status === 'idle') {
-    return <div className="flex h-full items-center justify-center text-sm text-white/40">Cole o link de uma playlist ou vídeo e clique em Carregar. Cada link carregado é somado à lista.</div>
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+        <Icon name="link" size={28} className="text-white/15" />
+        <div className="text-sm text-white/60">Cole o link de uma playlist ou vídeo e clique em Carregar.</div>
+        <div className="text-xs text-white/35">Cada link carregado é somado à lista.</div>
+      </div>
+    )
   }
 
   if (status === 'error' && order.length === 0) {
@@ -190,48 +194,69 @@ export function PlaylistView() {
   const loadingSource = sources.find((x) => x.url === loadingUrl)
   const sortNeedsDate = sortId === 'newest' || sortId === 'oldest'
   const visibleIds = visible.map((t) => t.rowId)
+  // filtros principais sempre visíveis; os outros só quando têm faixas (ou estão ativos)
+  const filterOptions = FILTER_TABS.filter((f) => f.always || stats.byFilter[f.id] > 0 || availabilityFilter === f.id).map((f) => ({
+    value: f.id,
+    title: f.title,
+    label: (
+      <>
+        {f.label}
+        <span className={`font-normal ${f.id === 'errors' ? 'text-rose-300/80' : 'text-white/35'}`}>{stats.byFilter[f.id]}</span>
+      </>
+    )
+  }))
 
   return (
     <div className="@container flex h-full flex-col">
       {/* cabeçalho da playlist */}
-      <div className="border-b border-white/10 px-3 py-2">
-        <div className="flex items-center gap-3">
+      <div className="border-b border-white/10 px-4 pt-3 pb-2.5">
+        <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-semibold">
+            <div className="truncate text-[15px] font-semibold">
               {multi ? `${sources.length} links na lista` : (playlist?.title ?? (status === 'listing' ? 'Carregando…' : '—'))}
             </div>
-            <div className="flex min-w-0 items-center gap-1.5 text-xs text-white/40">
-              {showSpinner && <Spinner />}
-              <span className="truncate">
-              {!multi && playlist?.channel && `${playlist.channel} · `}
-              {order.length} faixas
-              {stats.downloaded > 0 && ` · ${stats.downloaded} já baixadas`}
-              {stats.sameName > 0 && ` · ${stats.sameName} já existem na pasta`}
-              {stats.unavailable > 0 && ` · ${stats.unavailable} indisponíveis`}
-              {stats.byFilter.replaced > 0 && ` · ${stats.byFilter.replaced} substituídas`}
-              {status === 'listing' && (multi && loadingSource?.playlist ? ` · listando ${loadingSource.playlist.title}…` : ' · listando…')}
-              {enrich && status === 'enriching' && ` · buscando detalhes ${enrich.done}/${enrich.total}`}
-              {pendingCount > 0 && ` · ${pendingCount} ${pendingCount === 1 ? 'link aguardando' : 'links aguardando'}`}
-              </span>
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2.5 text-[11px] text-white/45">
+              {!multi && playlist?.channel && <span className="truncate">{playlist.channel}</span>}
+              <span>{order.length} faixas</span>
+              {stats.downloaded > 0 && <span className="text-emerald-400">{stats.downloaded} {stats.downloaded === 1 ? 'baixada' : 'baixadas'}</span>}
+              {stats.sameName > 0 && <span className="text-amber-300/90">{stats.sameName} já na pasta</span>}
+              {stats.unavailable > 0 && <span className="text-amber-400">{stats.unavailable} {stats.unavailable === 1 ? 'indisponível' : 'indisponíveis'}</span>}
+              {stats.byFilter.replaced > 0 && <span className="text-blue-300">{stats.byFilter.replaced} substituídas</span>}
+              {(showSpinner || status === 'listing' || (enrich && status === 'enriching') || pendingCount > 0) && (
+                <span className="flex min-w-0 items-center gap-1.5 text-blue-300">
+                  {showSpinner && <Spinner />}
+                  <span className="truncate">
+                    {status === 'listing' && (multi && loadingSource?.playlist ? `listando ${loadingSource.playlist.title}…` : 'listando…')}
+                    {enrich && status === 'enriching' && `buscando detalhes ${enrich.done}/${enrich.total}`}
+                    {pendingCount > 0 && ` · ${pendingCount} ${pendingCount === 1 ? 'link aguardando' : 'links aguardando'}`}
+                  </span>
+                </span>
+              )}
             </div>
           </div>
           {busy ? (
-            <button className={button} onClick={() => void cancel()} title="Para o carregamento (e os links que estavam aguardando)">parar</button>
+            <button className={ui.ghost} onClick={() => void cancel()} title="Para o carregamento (e os links que estavam aguardando)">
+              <Icon name="x" /> Parar
+            </button>
           ) : (
-            <button className={button} onClick={refreshAll} title="Ignora o cache e busca todos os detalhes de novo (todos os links da lista)">
-              atualizar tudo
+            <button className={ui.ghost} onClick={refreshAll} title="Ignora o cache e busca todos os detalhes de novo (todos os links da lista)">
+              <Icon name="retry" /> Atualizar tudo
             </button>
           )}
-          <button className={button} onClick={() => void clear()} title="Tira todos os links e faixas da lista (os arquivos baixados e a fila não mudam)">
-            limpar lista
+          <button className={ui.ghost} onClick={() => void clear()} title="Tira todos os links e faixas da lista (os arquivos baixados e a fila não mudam)">
+            <Icon name="trash" /> Limpar lista
           </button>
         </div>
         {multi && (
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             {sources.map((src) => (
-              <span key={src.url} className="flex max-w-72 items-center gap-1.5 rounded bg-white/5 py-0.5 pr-0.5 pl-2 text-[11px] text-white/70" title={src.url}>
+              <span
+                key={src.url}
+                className="flex max-w-72 items-center gap-1.5 rounded-md border border-white/10 bg-white/4 py-0.5 pr-0.5 pl-2 text-[11px] text-white/80"
+                title={src.url}
+              >
                 <span className="truncate">{src.playlist?.title ?? src.url}</span>
-                <span className={src.url === loadingUrl ? 'text-sky-300' : 'text-white/35'}>
+                <span className={src.url === loadingUrl ? 'text-blue-300' : 'text-white/35'}>
                   {perSource.get(src.url) ?? 0}
                   {src.url === loadingUrl && '…'}
                 </span>
@@ -248,8 +273,8 @@ export function PlaylistView() {
           </div>
         )}
         {enrich && status === 'enriching' && (
-          <div className="mt-2 h-1 overflow-hidden rounded bg-white/10">
-            <div className="h-full bg-sky-500 transition-[width]" style={{ width: `${(enrich.done / Math.max(1, enrich.total)) * 100}%` }} />
+          <div className="mt-2 h-0.5 overflow-hidden rounded bg-white/10">
+            <div className="h-full bg-blue-500 transition-[width]" style={{ width: `${(enrich.done / Math.max(1, enrich.total)) * 100}%` }} />
           </div>
         )}
         {error && <div className="mt-2 text-xs text-rose-400">{error}</div>}
@@ -259,18 +284,21 @@ export function PlaylistView() {
         <TechDetails details={details} />
       </div>
 
-      {/* barra de ferramentas: busca, ordenação, filtros, formato */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-3 py-2 text-xs">
-        <input
-          className={`${control} w-56`}
-          placeholder="Buscar título ou canal…"
-          value={filterText}
-          onChange={(e) => setFilterText(e.target.value)}
-        />
+      {/* barra de ferramentas: busca, ordenação, filtros */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2 text-xs">
+        <div className={`${ui.field} flex w-48 items-center gap-2 py-0 focus-within:border-blue-500/70`}>
+          <Icon name="search" className="text-white/35" />
+          <input
+            className="min-w-0 flex-1 bg-transparent py-1.5 outline-none placeholder:text-white/30"
+            placeholder="Buscar título ou canal"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+          />
+        </div>
         <label className="flex items-center gap-1.5">
-          <span className="text-white/50">Ordenar</span>
+          <span className="text-white/45">Ordenar</span>
           <select
-            className={control}
+            className={ui.field}
             value={sortId}
             onChange={(e) => setSort(e.target.value)}
             title="Também é a ordem de download. Para mover uma faixa, clique no número da posição (#) e digite a nova posição."
@@ -281,36 +309,10 @@ export function PlaylistView() {
             {(hasCustomOrder || sortId === CUSTOM_SORT_ID) && <option value={CUSTOM_SORT_ID}>{CUSTOM_SORT_LABEL}</option>}
           </select>
         </label>
-        <label className="flex items-center gap-1.5">
-          <span className="text-white/50">Formato</span>
-          <select
-            className={control}
-            value={audioFormat}
-            onChange={(e) => void saveSettings({ audioFormat: e.target.value as AudioPreference })}
-            title="Formato padrão (sem recodificar). Pode ser trocado por faixa na coluna Formato."
-          >
-            {AUDIO_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-1.5">
-          <span className="text-white/50">Exibir</span>
-          <select
-            className={`${control} ${availabilityFilter === 'needs-replacement' ? 'border-sky-500/60 text-sky-300' : availabilityFilter === 'errors' ? 'border-rose-500/60 text-rose-300' : ''}`}
-            value={availabilityFilter}
-            onChange={(e) => setAvailabilityFilter(e.target.value as AvailabilityFilter)}
-            title="Filtrar por disponibilidade. 'Precisam substituir' = privadas, removidas, bloqueadas e restritas sem formatos, ainda não substituídas."
-          >
-            {AVAILABILITY_FILTERS.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.label} ({stats.byFilter[f.id]})
-              </option>
-            ))}
-          </select>
-        </label>
+        <span className="flex-1" />
+        <Segmented value={availabilityFilter} options={filterOptions} onChange={(v) => setAvailabilityFilter(v)} />
         {sortNeedsDate && stats.pending > 0 && (
-          <span className="text-amber-300/70" title="A data de publicação chega com o enriquecimento">
+          <span className="w-full text-[11px] text-amber-300/70" title="A data de publicação chega com o enriquecimento">
             {stats.pending} faixas ainda sem data (no fim da lista)
           </span>
         )}
@@ -320,29 +322,35 @@ export function PlaylistView() {
 
       {replacing && <ReplaceDialog rowId={replacing} onClose={() => setReplacing(null)} />}
 
+      {notice && <div className="border-t border-white/10 bg-emerald-500/6 px-4 py-1.5 text-xs text-emerald-300/90">{notice}</div>}
+
       {/* barra de seleção */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-white/10 bg-white/2 px-3 py-2 text-xs">
-        <span className="whitespace-nowrap">
-          <b>{selection.count}</b> selecionadas · {formatDuration(selection.duration)} ·{' '}
-          {selection.sizeIsEstimate ? '~' : ''}
-          {formatBytes(selection.size)}
-        </span>
-        <span className="text-white/30">
-          {visible.length !== order.length && `(${visible.length} visíveis)`}
-        </span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-white/10 px-4 py-2.5 text-xs">
+        <div className="leading-tight whitespace-nowrap">
+          <div className="font-semibold">
+            {selection.count} {selection.count === 1 ? 'selecionada' : 'selecionadas'}
+            {visible.length !== order.length && <span className="font-normal text-white/35"> · {visible.length} visíveis</span>}
+          </div>
+          <div className="text-[11px] text-white/45 tabular-nums">
+            {formatDuration(selection.duration)} · {selection.sizeIsEstimate ? '~' : ''}
+            {formatBytes(selection.size)}
+          </div>
+        </div>
+        <div className="flex items-center rounded-md border border-white/10 px-1 py-0.5">
+          <span className="px-1.5 text-[11px] text-white/35">Marcar</span>
+          <button className={ui.ghost} onClick={() => setSelected(visibleIds, true)} title="Marca todas as faixas visíveis">visíveis</button>
+          <button className={ui.ghost} onClick={() => setSelected(visibleIds, false)} title="Desmarca todas as faixas visíveis">nenhuma</button>
+          <button className={ui.ghost} onClick={selectNotDownloaded} title="Seleciona as visíveis que ainda não estão na pasta (sincronizar)">
+            só não baixadas
+          </button>
+          <button className={ui.ghost} onClick={() => invertSelection(visibleIds)}>inverter</button>
+        </div>
         <span className="flex-1" />
-        {notice && <span className="text-emerald-300/90">{notice}</span>}
-        <button className={button} onClick={() => void makeM3u()} title="Gera/atualiza a playlist .m3u8 na pasta de destino, na ordem exibida">
-          M3U
+        <button className={ui.ghost} onClick={() => void makeM3u()} title="Gera/atualiza a playlist .m3u8 na pasta de destino, na ordem exibida">
+          <Icon name="playlist" /> M3U
         </button>
-        <button className={button} onClick={selectNotDownloaded} title="Seleciona as visíveis que ainda não estão na pasta (sincronizar)">
-          só não baixadas
-        </button>
-        <button className={button} onClick={() => setSelected(visibleIds, true)}>marcar visíveis</button>
-        <button className={button} onClick={() => setSelected(visibleIds, false)}>desmarcar visíveis</button>
-        <button className={button} onClick={() => invertSelection(visibleIds)}>inverter</button>
         <button
-          className="shrink-0 rounded bg-sky-600 px-3 py-1 text-xs font-medium hover:bg-sky-500 disabled:opacity-40"
+          className={`${ui.primary} px-4 py-2 text-[13px]`}
           disabled={newToDownload === 0}
           onClick={() => void enqueueSelected()}
           title={
@@ -351,6 +359,7 @@ export function PlaylistView() {
               : 'Adiciona à fila as selecionadas que ainda não estão nela, na ordem exibida (erros são re-tentados na mesma posição)'
           }
         >
+          <Icon name="download" />
           Baixar selecionadas ({newToDownload})
         </button>
       </div>

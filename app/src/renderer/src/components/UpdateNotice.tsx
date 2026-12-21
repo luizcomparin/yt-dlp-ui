@@ -7,7 +7,7 @@ const FIRST_CHECK_MS = 5_000
 /** O app pode ficar aberto por dias: verifica de novo a cada 6 h. */
 const RECHECK_MS = 6 * 60 * 60 * 1000
 
-const link = 'rounded px-1.5 py-0.5 hover:bg-white/10'
+const link = 'underline underline-offset-2'
 
 /**
  * Aviso de versão nova no rodapé (ver docs/modulos/update.md).
@@ -52,29 +52,30 @@ export function UpdateNotice() {
   if (check?.status === 'available' && (manual || check.latest !== ignored)) {
     const date = check.publishedAt ? new Date(check.publishedAt).toLocaleDateString('pt-BR') : null
     return (
-      <span className="flex items-center gap-1" role="status">
-        <span className="font-medium text-emerald-300">
-          Nova versão v{check.latest} disponível{date && <span className="font-normal text-white/40"> ({date})</span>}
+      <span className="flex items-center gap-3" role="status">
+        <span className="flex items-center gap-1.5 text-white/80">
+          <span className="size-1.5 rounded-full bg-blue-500" />
+          v{check.latest} disponível{date && <span className="text-white/35"> ({date})</span>}
         </span>
         <button
-          className="rounded bg-emerald-600 px-2 py-0.5 font-medium text-white hover:bg-emerald-500"
+          className={`${link} text-blue-400 hover:text-blue-300`}
           onClick={() => void window.api.update.open('download')}
           title="Baixa a versão nova no navegador. Feche o app e rode o arquivo baixado: suas configurações e o histórico são mantidos."
         >
-          Baixar
+          baixar
         </button>
-        <button className={`${link} text-white/60`} onClick={() => void window.api.update.open('page')} title="Abre a página do release no GitHub">
-          novidades
+        <button className={`${link} text-blue-400 hover:text-blue-300`} onClick={() => void window.api.update.open('page')} title="Abre a página do release no GitHub">
+          ver release
         </button>
         <button
-          className={`${link} text-white/40`}
+          className={`${link} text-white/45 hover:text-white/70`}
           onClick={() => {
             setIgnored(check.latest)
             setManual(false)
           }}
           title="Não avisar mais sobre esta versão (o aviso volta quando sair a próxima)"
         >
-          ignorar
+          ignorar esta versão
         </button>
       </span>
     )
@@ -86,7 +87,7 @@ export function UpdateNotice() {
   }
 
   return (
-    <button className={`${link} text-white/40 hover:text-white/70`} onClick={() => void run(true)}>
+    <button className="text-white/40 hover:text-white/70 hover:underline" onClick={() => void run(true)}>
       verificar atualizações
     </button>
   )

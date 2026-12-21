@@ -36,12 +36,12 @@ Requisito: **Windows 10 ou 11, 64 bits**.
 
 1. Baixe e abra o arquivo.
 2. Os executáveis **não têm assinatura digital** (ela é paga). Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**.
-3. Na primeira execução o painel ⚙ abre sozinho: clique em **Instalar tudo**. O app baixa o yt-dlp, o ffmpeg e o deno.
+3. Na primeira execução as Configurações abrem sozinhas na aba **Dependências**: clique em **Instalar tudo**. O app baixa o yt-dlp, o ffmpeg e o deno.
 4. Cole o link da playlist, clique em **Carregar**, selecione as faixas e clique em **Baixar selecionadas**.
 
 As músicas vão para `Música\yt-dlp-ui` (configurável). Configurações, cache, fila, logs e as ferramentas baixadas ficam em `%APPDATA%\yt-dlp UI\`.
 
-> Se os downloads do YouTube pararem de funcionar, clique em **atualizar** ao lado do yt-dlp no painel ⚙.
+> Se os downloads do YouTube pararem de funcionar, clique em **Atualizar** ao lado do yt-dlp em Configurações (engrenagem) → Dependências.
 
 ## Rodar localmente (desenvolvimento)
 
@@ -54,7 +54,7 @@ npm install        # também baixa o binário do Electron (script postinstall)
 npm run dev        # abre o app com hot reload
 ```
 
-Não é preciso instalar yt-dlp, ffmpeg nem deno à mão: o app baixa tudo pelo painel ⚙ (botão **Instalar tudo**). Se você já tiver um ffmpeg no PATH (ex.: `winget install ffmpeg`), ele é detectado.
+Não é preciso instalar yt-dlp, ffmpeg nem deno à mão: o app baixa tudo em Configurações → Dependências (botão **Instalar tudo**). Se você já tiver um ffmpeg no PATH (ex.: `winget install ffmpeg`), ele é detectado.
 
 Outros comandos (em `app/`):
 

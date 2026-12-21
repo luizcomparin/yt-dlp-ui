@@ -1,10 +1,12 @@
 import { useDeps } from '@renderer/store/deps'
 import { formatBytes } from '@renderer/lib/format'
+import { ui } from './ui'
 
-const SOURCE_LABEL = { managed: 'gerenciado', system: 'sistema', custom: 'customizado' } as const
+const SOURCE_LABEL = { managed: 'gerenciado pelo app', system: 'do sistema', custom: 'customizado' } as const
 
+/** Conteúdo da aba "Dependências" das Configurações. */
 export function DepsPanel() {
-  // a verificação inicial é feita pelo App (para saber se faltam dependências mesmo com o painel fechado)
+  // a verificação inicial é feita pelo App (para saber se faltam dependências mesmo com o modal fechado)
   const { statuses, loading, progress, message, refresh, install, installAll, updateYtdlp } = useDeps()
   const missing = statuses.filter((d) => !d.installed)
   const anyBusy = statuses.some((d) => {
@@ -13,74 +15,63 @@ export function DepsPanel() {
   })
 
   return (
-    <section className="rounded-lg border border-white/10 bg-white/2 p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Dependências</h2>
-        <button className="text-xs text-sky-400 hover:underline" onClick={() => void refresh()} disabled={loading}>
-          {loading ? 'verificando…' : 'verificar'}
+    <div>
+      <div className="flex items-center gap-2 py-2">
+        {missing.length > 0 && (
+          <button
+            className={ui.primary}
+            disabled={anyBusy || loading}
+            onClick={() => void installAll()}
+            title={`Baixa e instala: ${missing.map((d) => d.name).join(', ')}`}
+          >
+            {anyBusy ? 'Instalando…' : `Instalar tudo (${missing.map((d) => d.name).join(', ')})`}
+          </button>
+        )}
+        <span className="flex-1" />
+        <button className={ui.btn} onClick={() => void refresh()} disabled={loading}>
+          {loading ? 'Verificando…' : 'Verificar de novo'}
         </button>
       </div>
 
-      {missing.length > 0 && (
-        <button
-          className="mb-3 w-full rounded bg-sky-600 px-3 py-1.5 text-xs font-medium hover:bg-sky-500 disabled:opacity-50"
-          disabled={anyBusy || loading}
-          onClick={() => void installAll()}
-          title={`Baixa e instala: ${missing.map((d) => d.name).join(', ')}`}
-        >
-          {anyBusy ? 'instalando…' : `Instalar tudo (${missing.map((d) => d.name).join(', ')})`}
-        </button>
-      )}
-
-      <ul className="space-y-2">
-        {statuses.map((d) => {
-          const p = progress[d.name]
-          const busy = p && (p.phase === 'downloading' || p.phase === 'extracting')
-          return (
-            <li key={d.name} className="flex items-start gap-2 text-xs">
-              <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${d.installed ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-baseline gap-2">
-                  <span className="shrink-0 whitespace-nowrap font-medium">{d.name}</span>
-                  <span className="truncate text-white/50" title={d.version ?? ''}>{d.version ?? 'não encontrado'}</span>
+      {statuses.map((d) => {
+        const p = progress[d.name]
+        const busy = p && (p.phase === 'downloading' || p.phase === 'extracting')
+        return (
+          <div key={d.name} className="flex items-start gap-3 border-b border-white/6 py-3.5 last:border-0">
+            <span className={`mt-1.5 size-2 shrink-0 rounded-full ${d.installed ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+            <div className="min-w-0 flex-1 text-xs">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="shrink-0 text-[13px] font-semibold text-white/90">{d.name}</span>
+                <span className="truncate text-white/50" title={d.version ?? ''}>{d.version ?? 'não encontrado'}</span>
+              </div>
+              {d.path && (
+                <div className="mt-0.5 truncate font-mono text-[11px] text-white/35" title={d.path}>
+                  {d.source && <span className="font-sans">{SOURCE_LABEL[d.source]} · </span>}
+                  {d.path}
                 </div>
-                {d.path && (
-                  <div className="truncate text-white/30" title={d.path}>
-                    {d.source && `${SOURCE_LABEL[d.source]} · `}
-                    {d.path}
-                  </div>
-                )}
-                {d.error && <div className="text-rose-400">{d.error}</div>}
-                {busy && (
-                  <div className="text-sky-400">
-                    {p.phase === 'extracting'
-                      ? 'extraindo…'
-                      : `baixando ${formatBytes(p.received)}${p.total ? ` / ${formatBytes(p.total)}` : ''}`}
-                  </div>
-                )}
-              </div>
-              <div className="flex shrink-0 gap-1">
-                {d.name === 'yt-dlp' && d.source === 'managed' && (
-                  <button className="rounded bg-white/10 px-2 py-0.5 hover:bg-white/20" onClick={() => void updateYtdlp()}>
-                    atualizar
-                  </button>
-                )}
-                {(!d.installed || d.source === 'managed') && (
-                  <button
-                    className="rounded bg-white/10 px-2 py-0.5 hover:bg-white/20 disabled:opacity-40"
-                    disabled={busy}
-                    onClick={() => void install(d.name)}
-                  >
-                    {d.installed ? 'reinstalar' : 'instalar'}
-                  </button>
-                )}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+              )}
+              {d.error && <div className="mt-0.5 text-rose-400">{d.error}</div>}
+              {busy && (
+                <div className="mt-0.5 text-blue-300">
+                  {p.phase === 'extracting' ? 'extraindo…' : `baixando ${formatBytes(p.received)}${p.total ? ` / ${formatBytes(p.total)}` : ''}`}
+                </div>
+              )}
+            </div>
+            <div className="flex shrink-0 gap-1.5">
+              {d.name === 'yt-dlp' && d.source === 'managed' && (
+                <button className={ui.btn} onClick={() => void updateYtdlp()}>Atualizar</button>
+              )}
+              {(!d.installed || d.source === 'managed') && (
+                <button className={d.installed ? ui.btn : ui.primary} disabled={busy} onClick={() => void install(d.name)}>
+                  {d.installed ? 'Reinstalar' : 'Instalar'}
+                </button>
+              )}
+            </div>
+          </div>
+        )
+      })}
 
-      {message && <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap text-xs text-white/60">{message}</pre>}
-    </section>
+      {message && <pre className="mt-2 max-h-32 overflow-auto rounded-md bg-black/30 p-2 text-[11px] whitespace-pre-wrap text-white/60">{message}</pre>}
+    </div>
   )
 }

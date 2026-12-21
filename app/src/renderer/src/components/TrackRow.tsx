@@ -6,9 +6,10 @@ import { useSettings } from '@renderer/store/settings'
 import { useQueue } from '@renderer/store/queue'
 import { currentOrderedTracks } from '@renderer/store/useVisibleTracks'
 import { formatBytes, formatDate, formatDuration } from '@renderer/lib/format'
+import { Icon } from './ui'
 
 /** Status do download desta faixa (fila ou archive), exibido ao lado do título. Usa o vídeo EFETIVO (substituto, se houver). */
-function useDownloadBadge(rowId: string): { label: string; cls: string; title?: string } | null {
+function useDownloadBadge(rowId: string): { label: string; cls: string; title?: string; pct?: number } | null {
   const videoId = usePlaylist((s) => s.tracks[rowId]?.videoId ?? rowId)
   const job = useQueue((s) => {
     const id = s.byVideo[videoId]
@@ -24,10 +25,10 @@ function useDownloadBadge(rowId: string): { label: string; cls: string; title?: 
         const p = job.progress
         const pct = p?.totalBytes ? Math.round((p.downloadedBytes / p.totalBytes) * 100) : null
         const label = job.postprocessor ? 'processando' : !p ? 'preparando' : `baixando${pct != null ? ` ${pct}%` : ''}`
-        return { label, cls: 'bg-sky-500/15 text-sky-300' }
+        return { label, cls: 'bg-blue-500/15 text-blue-300', pct: job.postprocessor ? 100 : (pct ?? 0) }
       }
       case 'queued':
-        return { label: 'na fila', cls: 'bg-white/10 text-white/60' }
+        return { label: 'na fila', cls: 'bg-white/8 text-white/65' }
       case 'paused':
         return { label: 'pausado', cls: 'bg-amber-500/15 text-amber-300' }
       case 'error':
@@ -38,7 +39,7 @@ function useDownloadBadge(rowId: string): { label: string; cls: string; title?: 
   }
   // job concluído só conta se foi na pasta atual (trocar a pasta muda o que está "baixado")
   const doneHere = (job?.status === 'done' || job?.status === 'skipped') && job.outputDir === outputDir
-  if (archived || doneHere) return { label: '✓ baixada', cls: 'bg-emerald-500/15 text-emerald-300' }
+  if (archived || doneHere) return { label: 'baixada', cls: 'bg-emerald-500/15 text-emerald-300' }
   // R14: arquivo com o mesmo nome na pasta (baixado fora do app ou antes do histórico)
   if (sameName) return { label: 'já existe na pasta', cls: 'bg-amber-500/15 text-amber-300', title: `Arquivo com o mesmo nome: ${sameName}` }
   if (elsewhere) return { label: 'baixada em outra pasta', cls: 'bg-white/10 text-white/50', title: elsewhere }
@@ -57,11 +58,12 @@ const BADGE: Record<Availability, { label: string; cls: string }> = {
 /** Larguras das colunas, compartilhadas com o cabeçalho da tabela. */
 export const COLS = {
   check: 'w-6',
-  index: 'w-9',
-  thumb: 'w-16',
+  index: 'w-8',
+  thumb: 'w-12',
+  state: 'w-32',
   // escondida quando a tabela é estreita (container query no PlaylistView)
   date: 'w-20 hidden @4xl:block',
-  duration: 'w-12',
+  duration: 'w-14',
   format: 'w-24',
   size: 'w-16',
   action: 'w-7'
@@ -110,7 +112,7 @@ function PositionCell({ rowId, position, total, playlistIndex, className }: { ro
   }
   return (
     <button
-      className={`${COLS.index} shrink-0 rounded text-right text-white/30 tabular-nums hover:bg-white/10 hover:text-white ${className}`}
+      className={`${COLS.index} shrink-0 rounded text-right text-white/40 tabular-nums hover:bg-white/10 hover:text-white ${className}`}
       onClick={() => setEditing(true)}
       title={`Posição ${position}${playlistIndex !== position ? ` (nº ${playlistIndex} na playlist do YouTube)` : ''}. Clique para mover para outra posição.`}
     >
@@ -150,7 +152,7 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
 
   return (
     <div
-      className={`flex h-full items-center gap-3 border-b border-white/5 px-3 text-xs ${checked ? 'bg-sky-500/5' : ''}`}
+      className={`group flex h-full items-center gap-3 border-b border-white/6 px-4 text-xs hover:bg-white/2 ${checked ? 'bg-blue-500/4' : ''}`}
     >
       <span className={`${COLS.check} ${dim}`}>
         <input
@@ -163,14 +165,14 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
         />
       </span>
       <PositionCell rowId={rowId} position={position} total={total} playlistIndex={t.index} className={dim} />
-      <img src={t.thumbnail} alt="" loading="lazy" className={`h-9 ${COLS.thumb} shrink-0 rounded bg-white/5 object-cover ${dim}`} />
+      <img src={t.thumbnail} alt="" loading="lazy" className={`h-8 ${COLS.thumb} shrink-0 rounded-md bg-white/5 object-cover ${dim}`} />
       {/* marcas na 2ª linha, junto do canal: o título nunca é espremido por elas */}
       <div className={`min-w-0 flex-1 ${dim}`}>
         {/* com "Numerar arquivos": prévia do nome ("001 - Título"), mesmo número usado no download */}
-        <div className="truncate font-medium" title={numberLabel ? `${numberLabel} - ${t.title}` : t.title}>
+        <div className="truncate text-[13px] font-medium" title={numberLabel ? `${numberLabel} - ${t.title}` : t.title}>
           {numberLabel && (
             <span
-              className="text-sky-300/70 tabular-nums"
+              className="text-blue-400 tabular-nums"
               title={numberMode === 'batch' ? 'Número que o arquivo vai receber no próximo "Baixar selecionadas" (muda com a seleção e os filtros)' : 'Número do arquivo = posição na ordem escolhida'}
             >
               {numberLabel} -{' '}
@@ -178,7 +180,7 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
           )}
           {t.title}
         </div>
-        <div className="flex min-w-0 items-center gap-1.5 text-white/40">
+        <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-white/45">
           {t.replacedFrom && (
             <button
               className="shrink-0 rounded bg-sky-500/15 px-1 text-[10px] leading-4 text-sky-300 hover:bg-sky-500/30"
@@ -188,13 +190,23 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
               ⇄ substituída
             </button>
           )}
-          {dl && <span className={`shrink-0 rounded px-1 text-[10px] leading-4 tabular-nums ${dl.cls}`} title={dl.title}>{dl.label}</span>}
-          {badge.label && <span className={`shrink-0 rounded px-1 text-[10px] leading-4 ${badge.cls}`}>{badge.label}</span>}
           <span className="truncate">
             {t.channel ?? '—'}
             {t.availabilityReason && t.availability !== 'available' && ` · ${t.availabilityReason}`}
           </span>
         </div>
+      </div>
+      {/* estado: download (fila/pasta) e disponibilidade */}
+      <div className={`${COLS.state} flex shrink-0 flex-col items-start gap-1`}>
+        <div className="flex flex-wrap gap-1">
+          {dl && <span className={`rounded px-1.5 py-px text-[11px] tabular-nums ${dl.cls}`} title={dl.title}>{dl.label}</span>}
+          {badge.label && <span className={`rounded px-1.5 py-px text-[11px] ${badge.cls}`}>{badge.label}</span>}
+        </div>
+        {dl?.pct != null && (
+          <div className="h-0.5 w-full overflow-hidden rounded bg-white/10">
+            <div className="h-full bg-blue-500 transition-[width]" style={{ width: `${dl.pct}%` }} />
+          </div>
+        )}
       </div>
       <span className={`${COLS.date} shrink-0 text-right text-white/50 tabular-nums ${dim}`}>
         {t.availability === 'pending' && !t.uploadDate ? <span className="text-white/20">…</span> : formatDate(t.uploadDate)}
@@ -203,7 +215,7 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
       <span className={`${COLS.format} shrink-0`}>
         {replaceable ? (
           <button
-            className="w-full rounded border border-sky-500/40 px-1 py-0.5 text-[11px] text-sky-300 hover:bg-sky-500/15"
+            className="w-full rounded-md border border-blue-500/40 px-1 py-1 text-[11px] text-blue-300 hover:bg-blue-500/15"
             onClick={() => setReplacing(rowId)}
             title="Trocar por outro vídeo (link ou busca), mantendo a posição na playlist"
           >
@@ -211,7 +223,7 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
           </button>
         ) : t.formats.length > 0 ? (
           <select
-            className={`w-full rounded border bg-transparent px-1 py-0.5 text-[11px] hover:border-white/20 focus:bg-[#1a1d23] ${override ? 'border-sky-500/50 text-sky-300' : 'border-transparent text-white/60'}`}
+            className={`w-full rounded-md border bg-[#0f1318] px-1.5 py-1 text-[11px] outline-none hover:border-white/25 focus:border-blue-500/70 ${override ? 'border-blue-500/50 text-blue-300' : 'border-white/10 text-white/70'}`}
             value={override ?? ''}
             onChange={(e) => setFormatOverride(rowId, e.target.value || null)}
             title="Formato desta faixa"
@@ -227,18 +239,18 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
           <span className="text-white/20">—</span>
         )}
       </span>
-      <span className={`${COLS.size} shrink-0 text-right text-white/60 tabular-nums ${dim}`}>
+      <span className={`${COLS.size} shrink-0 text-right text-white/70 tabular-nums ${dim}`}>
         {size != null ? `${sizeEstimate ? '~' : ''}${formatBytes(size)}` : '—'}
       </span>
       <span className={`${COLS.action} shrink-0 text-right ${dim}`}>
         <button
-          className="rounded px-1.5 py-0.5 text-sm text-white/50 hover:bg-white/10 hover:text-white disabled:opacity-30"
+          className="rounded-md p-1 text-white/40 opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus:opacity-100 disabled:opacity-0"
           disabled={blocked}
           onClick={download}
           title="Adicionar só esta faixa à fila"
           aria-label={`Baixar ${t.title}`}
         >
-          ↓
+          <Icon name="download" />
         </button>
       </span>
     </div>
