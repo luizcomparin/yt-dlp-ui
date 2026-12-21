@@ -23,4 +23,4 @@ Até a v0.4.1, a coluna da esquerda juntava as dependências e **todas** as conf
 ## Consequências
 - O filtro da fila deixou de combinar grupos (ex.: "erros + na fila"); a chave `queue.hidden` do `localStorage` foi substituída por `queue.filter`.
 - Sem yt-dlp/ffmpeg, o app abre o modal na aba Dependências (antes abria a coluna lateral).
-- O modal CD / MP3 (agora "Gravar CD") seguiu o mesmo padrão logo depois ([cdexport](../modulos/cdexport.md)). Console e Erros ainda têm o visual antigo.
+- O modal CD / MP3 (agora "Gravar CD") seguiu o mesmo padrão logo depois ([cdexport](../modulos/cdexport.md)). Erros virou lista + detalhes ([errors](../modulos/errors.md)). Só o Console ainda tem o visual antigo.

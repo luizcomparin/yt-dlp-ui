@@ -41,6 +41,7 @@ export const KIND_LABEL: Record<string, string> = {
   live: 'ao vivo / estreia',
   network: 'rede',
   'rate-limit': 'bloqueio do YouTube',
+  forbidden: 'acesso negado (403)',
   setup: 'configuração',
   unknown: 'desconhecido'
 }
