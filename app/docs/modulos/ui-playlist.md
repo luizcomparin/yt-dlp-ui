@@ -51,6 +51,7 @@ Carregar um link **soma** as faixas dele à lista, em vez de trocar ([ADR 0006](
 
 ## Excluir faixas
 - **🗑 na linha** (aparece ao passar o mouse, ao lado do ↓): tira a faixa da lista. O arquivo baixado e a fila **não mudam**.
+- **"Excluir" na barra de seleção:** exclui todas as selecionadas (as mesmas da contagem "N selecionadas", inclusive as escondidas por filtros ou busca). A partir de 10 faixas pede confirmação, que avisa quantas estão escondidas; depois mostra um aviso lembrando o "restaurar".
 - **Lembrada por link:** `removed` no store (rowId → link de origem), salvo em `ui.sel:<url>` (`removed`). Recarregar o link ("atualizar tudo", reabrir o app, carregar de novo) **não traz a faixa de volta**: o evento `tracks` ignora as excluídas.
 - **"N excluídas · restaurar"** no cabeçalho: esvazia `removed` e recarrega os links delas **só do cache** (sem consultar o YouTube); elas voltam na posição da playlist. Na ordem "Personalizada", voltam para o fim (como faixas novas).
 - **Excluir todas as faixas de um link** faz o link sair da lista no próximo carregamento (link sem faixas é retirado).
