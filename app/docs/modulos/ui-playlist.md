@@ -1,7 +1,7 @@
 # Módulo: UI da playlist (tabela, seleção, ordenação, filtros, formato)
 
 > Arquivos:
-> - lógica pura: `src/shared/tracks.ts` (+ `tracks.test.ts`)
+> - lógica pura: `src/shared/tracks.ts` (+ `tracks.test.ts`), `src/renderer/src/lib/sources.ts` (+ `sources.test.ts`)
 > - estado: `src/renderer/src/store/playlist.ts`, `store/useVisibleTracks.ts`, `store/settings.ts`
 > - componentes: `components/PlaylistView.tsx`, `TrackTable.tsx`, `TrackRow.tsx`, `App.tsx` (layout)
 >
@@ -24,6 +24,27 @@ PlaylistView ─▶ TrackTable (virtualizada) ─▶ TrackRow (seletores por fai
 ```
 - **A ordem visível é a ordem de download.** A fila da fase 4 vai consumir `useVisibleTracks()` filtrado pelas selecionadas.
 - **`TrackRow`** assina só os dados da própria faixa (`s.tracks[id]`, `s.selected[id]`…). Atualizações do enriquecimento, que chegam a cada 250 ms, re-renderizam só as linhas afetadas.
+
+## Lista com vários links
+Carregar um link **soma** as faixas dele à lista, em vez de trocar ([ADR 0006](../decisoes/0006-lista-com-varios-links.md)).
+
+| Situação | Comportamento |
+|---|---|
+| Link novo | Faixas entram no fim da lista. A busca é limpa (para não esconder as faixas novas) |
+| Link que já está na lista | Atualiza só as faixas dele, no mesmo lugar (seleção e formatos mantidos) |
+| Outro link do mesmo conteúdo (ex.: `watch?v=…&list=X` e `playlist?list=X`) | Vira atualização da fonte que já está na lista |
+| Mesmo vídeo em dois links | Aparece uma vez, na posição do 1º link. Se todas as faixas de um link já estavam na lista, nada entra e aparece um aviso |
+| Link novo enquanto outro está **listando** | Espera a vez ("N links aguardando") |
+| Link novo enquanto outro está **buscando detalhes** | Interrompe o enriquecimento, carrega o novo e depois retoma o anterior (só o que falta) |
+| "parar" | Para o carregamento atual e descarta os que aguardavam |
+| "atualizar tudo" | Recarrega todos os links ignorando o cache, um por vez |
+| "limpar lista" | Esvazia a lista (arquivos baixados e fila não mudam) |
+| × de um link (aparece com 2 ou mais links) | Tira o link e as faixas que vieram dele |
+
+- **Estado** (`store/playlist.ts`): `sources` (links na ordem), `rowSource` (rowId → link de origem), `loadingUrl`, `pending` (espera). `playlist` é um **resumo** para títulos: a própria playlist, ou "A + N outras" (`summarize`).
+- **`Track.index` no renderer = posição na lista toda.** A listagem final de um link (`listed`) remonta a ordem fonte por fonte (`rebuildOrder`) e reindexa (`reindex`). Por isso "Ordem da playlist" é a ordem dos links e, dentro de cada um, a da playlist.
+- **Playlist de origem:** a fila (`playlistId` do job), "substituir" e o "#" na fila usam `playlistIdOf(state, rowId)`.
+- **Eventos atrasados** de um carregamento parado/encerrado são ignorados (conjunto `dead` de loadIds).
 
 ## Ordenação (R4) — `SORT_PRESETS`
 | Opção | Chave |
@@ -81,7 +102,7 @@ Com **"Numerar arquivos na ordem escolhida"** ligado (configurações), o títul
 | Faixa que se revela indisponível no enriquecimento | É desmarcada |
 | Shift + clique | Aplica o mesmo valor ao intervalo, **na ordem visível** |
 | Checkbox do cabeçalho, "marcar/desmarcar visíveis", "inverter" | Atuam só sobre as faixas visíveis (respeitam filtros e busca) |
-| Recarregar a mesma URL | Preserva a seleção e os formatos escolhidos |
+| Recarregar um link que já está na lista | Preserva a seleção e os formatos escolhidos |
 
 A barra inferior mostra a contagem, a duração e o tamanho total das selecionadas.
 
@@ -104,13 +125,13 @@ A barra inferior mostra a contagem, a duração e o tamanho total das selecionad
 
 | Chave | Conteúdo | Restaurado quando |
 |---|---|---|
-| `ui.session` | Última playlist (URL), ordenação, filtro "Exibir", busca | Na abertura do app: a playlist é recarregada sozinha (do cache, na hora; a listagem atualiza em segundo plano) |
-| `ui.sel:<url>` | Seleção (marcadas/desmarcadas explicitamente) e formatos escolhidos por faixa | Ao carregar aquela playlist. Faixas novas seguem a regra padrão |
-| `ui.scroll:<url>` | Posição de rolagem da tabela | Uma vez, quando as faixas daquela playlist aparecem |
-| `ui.order:<url>` | Ordem "Personalizada" (rowIds) | Ao carregar aquela playlist. Sem ordem salva, "Personalizada" volta para "Ordem da playlist" |
+| `ui.session` | Links da lista (`urls`, na ordem; o formato antigo `url` ainda é lido), ordenação, filtro "Exibir", busca | Na abertura do app: os links são recarregados sozinhos, um por vez (do cache, na hora; a listagem atualiza em segundo plano) |
+| `ui.sel:<url>` | Seleção (marcadas/desmarcadas explicitamente) e formatos escolhidos das faixas daquele link | Ao adicionar aquele link à lista. Faixas novas seguem a regra padrão |
+| `ui.scroll:<url>` | Posição de rolagem da tabela (chave = 1º link da lista) | Uma vez, quando as faixas aparecem |
+| `ui.order:<urls>` | Ordem "Personalizada" (rowIds) da lista; chave = links separados por `\n` (com um link só, a própria url) | Na abertura do app, ou ao carregar um link com a lista vazia. Sem ordem salva, "Personalizada" volta para "Ordem da playlist" |
 
 - **Gravação:** com debounce de 500 ms (sessão/seleção) e 300 ms (rolagem). A seleção só é gravada depois que a playlist tem faixas, para não gravar vazio durante o carregamento.
-- **Outra playlist:** trocar de playlist limpa a busca. Na abertura do app, a busca restaurada é mantida.
+- **Link novo:** adicionar um link à mão limpa a busca. Na abertura do app, a busca restaurada é mantida.
 - **Validado (cópia dos dados do usuário):** ordenação "Mais antigas", "Só disponíveis", 3 faixas desmarcadas e rolagem até a faixa 177 → fechar → reabrir sem cliques: tudo restaurado (609 selecionadas, mesma rolagem).
 
 ## Identidade das linhas

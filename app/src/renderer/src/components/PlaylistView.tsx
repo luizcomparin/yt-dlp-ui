@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { AudioPreference } from '@shared/ipc'
 import { AVAILABILITY_FILTERS, CUSTOM_SORT_ID, CUSTOM_SORT_LABEL, isUnavailable, matchesAvailability, numberPrefix, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
-import { alreadyInFolder, fileMatch, usePlaylist } from '@renderer/store/playlist'
+import { alreadyInFolder, fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { useSettings } from '@renderer/store/settings'
 import { useQueue } from '@renderer/store/queue'
 import { useErrorVideoIds, useOrderedTracks, useSelectionSummary, useVisibleTracks, writeCurrentM3u } from '@renderer/store/useVisibleTracks'
@@ -26,12 +26,15 @@ export function PlaylistView() {
   const enrich = usePlaylist((s) => s.enrich)
   const warnings = usePlaylist((s) => s.warnings)
   const error = usePlaylist((s) => s.error)
-  const url = usePlaylist((s) => s.url)
+  const sources = usePlaylist((s) => s.sources)
+  const loadingUrl = usePlaylist((s) => s.loadingUrl)
+  const pendingCount = usePlaylist((s) => s.pending.length)
+  const rowSource = usePlaylist((s) => s.rowSource)
   const sortId = usePlaylist((s) => s.sortId)
   const hasCustomOrder = usePlaylist((s) => !!s.customOrder)
   const filterText = usePlaylist((s) => s.filterText)
   const availabilityFilter = usePlaylist((s) => s.availabilityFilter)
-  const { load, cancel, setSort, setFilterText, setAvailabilityFilter, setSelected, invertSelection } = usePlaylist.getState()
+  const { refreshAll, cancel, removeSource, clear, setSort, setFilterText, setAvailabilityFilter, setSelected, invertSelection } = usePlaylist.getState()
   const audioFormat = useSettings((s) => s.settings?.audioFormat ?? 'best')
   const saveSettings = useSettings((s) => s.save)
 
@@ -64,6 +67,13 @@ export function PlaylistView() {
     }
     return { unavailable, pending, downloaded, sameName, byFilter }
   }, [order, tracks, archived, fileKeys, errorVideoIds])
+
+  // faixas de cada link da lista
+  const perSource = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const id of order) m.set(rowSource[id], (m.get(rowSource[id]) ?? 0) + 1)
+    return m
+  }, [order, rowSource])
 
   // selecionadas que ainda NÃO estão na fila (pendentes/concluídas) nem baixadas — erros contam (serão re-tentados no lugar)
   const queueJobs = useQueue((s) => s.jobs)
@@ -102,11 +112,12 @@ export function PlaylistView() {
 
   /** Enfileira as selecionadas na ordem visível (= ordem escolhida, R4). */
   const enqueueSelected = async (): Promise<void> => {
-    const { selected, formatOverride, playlist: pl } = usePlaylist.getState()
+    const st = usePlaylist.getState()
+    const { selected, formatOverride } = st
     const items = visible
       .filter((t) => selected[t.rowId] && !isUnavailable(t.availability))
       .map((t) => ({
-        videoId: t.videoId, url: t.url, title: t.title, playlistId: pl?.id ?? null, formatId: formatOverride[t.rowId],
+        videoId: t.videoId, url: t.url, title: t.title, playlistId: playlistIdOf(st, t.rowId), formatId: formatOverride[t.rowId],
         // fora de `numbering` (lote): já na fila/baixadas/re-tentativas, que não geram arquivo novo
         number: numbering.get(t.rowId)?.number, numberTotal: numbering.get(t.rowId)?.total
       }))
@@ -133,13 +144,13 @@ export function PlaylistView() {
     setNotice(
       r.path
         ? `M3U com ${r.written} faixas salvo${r.missing ? ` (${r.missing} ainda não baixadas ficaram de fora)` : ''}${r.dated ? `; datas de ${r.dated} arquivos ajustadas na ordem` : ''}: ${r.path}`
-        : 'Nenhuma faixa desta playlist foi encontrada na pasta ainda.'
+        : 'Nenhuma faixa da lista foi encontrada na pasta ainda.'
     )
     setTimeout(() => setNotice(null), 8000)
   }
 
   if (status === 'idle') {
-    return <div className="flex h-full items-center justify-center text-sm text-white/40">Cole o link de uma playlist ou vídeo e clique em Carregar.</div>
+    return <div className="flex h-full items-center justify-center text-sm text-white/40">Cole o link de uma playlist ou vídeo e clique em Carregar. Cada link carregado é somado à lista.</div>
   }
 
   if (status === 'error' && order.length === 0) {
@@ -150,7 +161,9 @@ export function PlaylistView() {
     )
   }
 
-  const busy = status === 'listing' || status === 'enriching'
+  const busy = !!loadingUrl
+  const multi = sources.length > 1
+  const loadingSource = sources.find((x) => x.url === loadingUrl)
   const sortNeedsDate = sortId === 'newest' || sortId === 'oldest'
   const visibleIds = visible.map((t) => t.rowId)
 
@@ -160,26 +173,53 @@ export function PlaylistView() {
       <div className="border-b border-white/10 px-3 py-2">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-semibold">{playlist?.title ?? (status === 'listing' ? 'Carregando…' : '—')}</div>
+            <div className="truncate text-sm font-semibold">
+              {multi ? `${sources.length} links na lista` : (playlist?.title ?? (status === 'listing' ? 'Carregando…' : '—'))}
+            </div>
             <div className="text-xs text-white/40">
-              {playlist?.channel && `${playlist.channel} · `}
+              {!multi && playlist?.channel && `${playlist.channel} · `}
               {order.length} faixas
               {stats.downloaded > 0 && ` · ${stats.downloaded} já baixadas`}
               {stats.sameName > 0 && ` · ${stats.sameName} já existem na pasta`}
               {stats.unavailable > 0 && ` · ${stats.unavailable} indisponíveis`}
               {stats.byFilter.replaced > 0 && ` · ${stats.byFilter.replaced} substituídas`}
-              {status === 'listing' && ' · listando…'}
+              {status === 'listing' && (multi && loadingSource?.playlist ? ` · listando ${loadingSource.playlist.title}…` : ' · listando…')}
               {enrich && status === 'enriching' && ` · buscando detalhes ${enrich.done}/${enrich.total}`}
+              {pendingCount > 0 && ` · ${pendingCount} ${pendingCount === 1 ? 'link aguardando' : 'links aguardando'}`}
             </div>
           </div>
           {busy ? (
-            <button className={button} onClick={() => void cancel()}>parar</button>
+            <button className={button} onClick={() => void cancel()} title="Para o carregamento (e os links que estavam aguardando)">parar</button>
           ) : (
-            <button className={button} onClick={() => void load(url, true)} title="Ignora o cache e busca todos os detalhes de novo">
+            <button className={button} onClick={refreshAll} title="Ignora o cache e busca todos os detalhes de novo (todos os links da lista)">
               atualizar tudo
             </button>
           )}
+          <button className={button} onClick={() => void clear()} title="Tira todos os links e faixas da lista (os arquivos baixados e a fila não mudam)">
+            limpar lista
+          </button>
         </div>
+        {multi && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {sources.map((src) => (
+              <span key={src.url} className="flex max-w-72 items-center gap-1.5 rounded bg-white/5 py-0.5 pr-0.5 pl-2 text-[11px] text-white/70" title={src.url}>
+                <span className="truncate">{src.playlist?.title ?? src.url}</span>
+                <span className={src.url === loadingUrl ? 'text-sky-300' : 'text-white/35'}>
+                  {perSource.get(src.url) ?? 0}
+                  {src.url === loadingUrl && '…'}
+                </span>
+                <button
+                  className="rounded px-1 text-white/40 hover:bg-white/10 hover:text-white"
+                  onClick={() => void removeSource(src.url)}
+                  title="Tirar este link (e as faixas dele) da lista"
+                  aria-label={`Tirar ${src.playlist?.title ?? src.url} da lista`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         {enrich && status === 'enriching' && (
           <div className="mt-2 h-1 overflow-hidden rounded bg-white/10">
             <div className="h-full bg-sky-500 transition-[width]" style={{ width: `${(enrich.done / Math.max(1, enrich.total)) * 100}%` }} />

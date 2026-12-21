@@ -23,7 +23,7 @@ const toggleBtn = (on: boolean): string =>
 
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null)
-  // reabre com o link da última playlist (a sessão recarrega ela no startup)
+  // reabre com o último link da lista (a sessão recarrega a lista no startup)
   const [url, setUrl] = useState(() => lastUrl())
   const counts = useQueue((s) => s.state?.counts)
   const activeJobs = counts ? counts.running + counts.queued : 0
@@ -55,7 +55,7 @@ export default function App() {
   useEffect(() => {
     let hide: ReturnType<typeof setTimeout> | null = null
     const off = window.api.clipboard.onUrl((u) => {
-      if (u === usePlaylist.getState().url) return
+      if (usePlaylist.getState().sources.some((x) => x.url === u)) return // já está na lista
       setClipUrl(u)
       if (hide) clearTimeout(hide)
       hide = setTimeout(() => setClipUrl(null), 20_000)

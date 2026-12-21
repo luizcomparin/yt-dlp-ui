@@ -13,6 +13,7 @@ Não baixa nada. A seleção, a ordenação e a tabela completa ficam para a fas
 ## Fluxo
 ```
 playlist:load(url) ──▶ cancela carregamento anterior
+               (o renderer só chama um por vez e soma as faixas de cada link à lista: ver ui-playlist.md)
   1. cache    ── se a playlist já existe no banco → emite info + faixas (instantâneo)
   2. flat     ── yt-dlp --flat-playlist --print "[ytui:entry] {campos}"
                cada linha → upsert no banco → faixa emitida (em lotes a cada 250 ms)

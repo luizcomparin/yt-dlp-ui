@@ -34,8 +34,8 @@ export function TrackTable({ tracks, positions, total, numberLabels }: Props) {
     getItemKey: (i) => tracks[i].rowId
   })
 
-  // reabrir "de onde parou": restaura a rolagem uma vez por playlist, quando as faixas aparecem
-  const url = usePlaylist((s) => s.url)
+  // reabrir "de onde parou": restaura a rolagem uma vez por lista (chave = 1º link), quando as faixas aparecem
+  const url = usePlaylist((s) => s.sources[0]?.url ?? '')
   const restoredFor = useRef<string | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {

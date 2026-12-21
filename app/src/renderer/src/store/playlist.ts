@@ -2,16 +2,37 @@ import { create } from 'zustand'
 import type { PlaylistEvent, PlaylistInfo, Track } from '@shared/ipc'
 import { CUSTOM_SORT_ID, isUnavailable, moveToPosition, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
 import { nameKey } from '@shared/duplicates'
+import { rebuildOrder, reindex, summarize, withoutRows, type Source } from '@renderer/lib/sources'
 import { savedCustomOrder, savedSelection } from './session'
 
 export { isUnavailable }
+export type { Source }
+
+/** Link esperando a vez de carregar (um carregamento por vez). */
+interface PendingLoad {
+  url: string
+  refresh: boolean
+  /** Automático (restaurar sessão, retomar, "atualizar tudo"): não limpa busca, avisos nem ordem. */
+  quiet: boolean
+}
 
 interface PlaylistState {
   loadId: string | null
-  url: string
+  /**
+   * Links carregados, na ordem em que entraram. Carregar um link novo SOMA as faixas dele à lista;
+   * carregar um link que já está nela atualiza só as faixas dele.
+   */
+  sources: Source[]
+  /** Resumo da lista para títulos (a playlist, ou "A + N outras"); derivado de `sources`. */
   playlist: PlaylistInfo | null
+  /** rowId → url da fonte que trouxe a faixa (a 1ª, se o mesmo vídeo vier em duas). */
+  rowSource: Record<string, string>
+  /** Fonte sendo carregada agora (null = nenhuma). */
+  loadingUrl: string | null
+  loadingRefresh: boolean
+  pending: PendingLoad[]
   tracks: Record<string, Track>
-  /** rowIds (vídeo original de cada linha) na ordem da playlist. */
+  /** rowIds (vídeo original de cada linha): fonte por fonte, cada uma na ordem da playlist. */
   order: string[]
   status: 'idle' | 'listing' | 'enriching' | 'ready' | 'error'
   enrich: { done: number; total: number } | null
@@ -38,8 +59,18 @@ interface PlaylistState {
   /** Baixadas pelo app em outra pasta (videoId → pasta). */
   elsewhere: Record<string, string>
 
+  /** Adiciona o link à lista (ou atualiza, se já estiver nela). Com outro carregando, entra na espera. */
   load(url: string, refresh?: boolean): Promise<void>
+  /** Restaura a sessão: carrega os links em sequência, sem limpar busca/ordem restauradas. */
+  restore(urls: string[]): void
+  /** Recarrega todas as fontes ignorando o cache. */
+  refreshAll(): void
+  /** Para o carregamento atual e descarta os que estavam esperando. */
   cancel(): Promise<void>
+  /** Tira um link (e as faixas que vieram dele) da lista. */
+  removeSource(url: string): Promise<void>
+  /** Esvazia a lista. */
+  clear(): Promise<void>
   applyEvent(e: PlaylistEvent): void
 
   setSort(id: string): void
@@ -76,16 +107,93 @@ export const alreadyInFolder = (t: Track, s: { archived: Record<string, true>; f
 const defaultSelected = (t: Track, s: { archived: Record<string, true>; fileKeys: Record<string, string> }): boolean =>
   !isUnavailable(t.availability) && !alreadyInFolder(t, s)
 
-const byIndex = (tracks: Record<string, Track>) => (a: string, b: string) =>
-  (tracks[a]?.index ?? 0) - (tracks[b]?.index ?? 0)
-
 const cleanError = (e: unknown): string =>
   (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-export const usePlaylist = create<PlaylistState>((set, get) => ({
+/** Id da playlist de origem de uma linha (para a fila e "substituir"). */
+export const playlistIdOf = (s: Pick<PlaylistState, 'sources' | 'rowSource'>, rowId: string): string | null =>
+  s.sources.find((x) => x.url === s.rowSource[rowId])?.playlist?.id ?? null
+
+const withSources = (sources: Source[]): Pick<PlaylistState, 'sources' | 'playlist'> => ({ sources, playlist: summarize(sources) })
+
+/** Carregamentos cancelados/encerrados: eventos atrasados deles são ignorados. */
+const dead = new Set<string>()
+
+export const usePlaylist = create<PlaylistState>((set, get) => {
+  /** Tira a fonte da lista se ela não trouxe nenhuma faixa (erro ou parada antes de listar). */
+  const dropIfEmpty = (s: PlaylistState, url: string | null): Partial<PlaylistState> =>
+    url && !Object.values(s.rowSource).includes(url) ? withSources(s.sources.filter((x) => x.url !== url)) : {}
+
+  /** Encerra o carregamento atual (terminou, falhou ou foi parado) e começa o próximo da espera. */
+  const finish = (patch: Partial<PlaylistState>): void => {
+    const { loadId } = get()
+    if (loadId) dead.add(loadId)
+    set((s) => ({ ...dropIfEmpty(s, s.loadingUrl), loadId: null, loadingUrl: null, enrich: null, ...patch }))
+    const [next, ...rest] = get().pending
+    if (next) {
+      set({ pending: rest })
+      void start(next, true)
+    } else if (get().status !== 'error') {
+      set((s) => ({ status: s.order.length ? 'ready' : 'idle' }))
+    }
+  }
+
+  const stopCurrent = async (): Promise<void> => {
+    const { loadId } = get()
+    if (loadId) dead.add(loadId)
+    await window.api.playlist.cancel()
+    set((s) => ({ ...dropIfEmpty(s, s.loadingUrl), loadId: null, loadingUrl: null, enrich: null }))
+  }
+
+  /** `chained` = veio da espera: mantém avisos/erros dos links anteriores na tela. */
+  const start = async ({ url, refresh, quiet }: PendingLoad, chained = false): Promise<void> => {
+    const s = get()
+    const existing = s.sources.some((x) => x.url === url)
+    const first = s.sources.length === 0
+    // link novo: começa da seleção/formatos salvos dele (sessão anterior); o que já está na lista prevalece
+    const saved = existing ? null : savedSelection(url)
+    set({
+      loadingUrl: url, loadingRefresh: refresh, status: 'listing', enrich: null, loadId: null,
+      ...(chained ? {} : { warnings: [], error: null }),
+      ...(existing
+        ? {}
+        : {
+            ...withSources([...s.sources, { url, playlist: null }]),
+            selected: { ...saved?.selected, ...s.selected },
+            formatOverride: { ...saved?.formatOverride, ...s.formatOverride },
+            // lista vazia: a ordem manual salva deste link (sem ela, "Personalizada" volta para a ordem da playlist)
+            ...(first && !quiet
+              ? (() => {
+                  const customOrder = savedCustomOrder(url)
+                  return { customOrder, lastClicked: null, ...(!customOrder && s.sortId === CUSTOM_SORT_ID ? { sortId: SORT_PRESETS[0].id } : {}) }
+                })()
+              : {}),
+            // link novo adicionado à mão: limpa a busca (as faixas dele poderiam ficar escondidas)
+            ...(quiet ? {} : { filterText: '' })
+          })
+    })
+    // o archive precisa estar lido antes das faixas chegarem (define a seleção padrão)
+    const outputDir = (await window.api.settings.get()).outputDir
+    await get().refreshFolder(outputDir)
+    if (get().loadingUrl !== url) return // parado enquanto lia a pasta
+    try {
+      const { loadId } = await window.api.playlist.load(url, { refresh })
+      if (dead.has(loadId) || get().loadingUrl !== url) return
+      // eventos podem ter chegado antes do invoke retornar: adota o loadId deles se já existir
+      if (!get().loadId) set({ loadId })
+    } catch (e) {
+      if (get().loadingUrl === url) finish({ status: 'error', error: cleanError(e) })
+    }
+  }
+
+  return {
   loadId: null,
-  url: '',
+  sources: [],
   playlist: null,
+  rowSource: {},
+  loadingUrl: null,
+  loadingRefresh: false,
+  pending: [],
   tracks: {},
   order: [],
   status: 'idle',
@@ -105,90 +213,136 @@ export const usePlaylist = create<PlaylistState>((set, get) => ({
   replacing: null,
 
   load: async (url, refresh = false) => {
-    const prevUrl = get().url
-    const sameUrl = prevUrl === url
-    // outra playlist: começa da seleção/formatos salvos dela (sessão anterior), ou do zero
-    const saved = sameUrl ? null : savedSelection(url)
-    set({
-      url, playlist: null, tracks: {}, order: [], status: 'listing', enrich: null, warnings: [], error: null, loadId: null,
-      // recarregar a mesma playlist preserva seleção e formatos escolhidos
-      ...(sameUrl
-        ? {}
-        : {
-            selected: saved?.selected ?? {},
-            formatOverride: saved?.formatOverride ?? {},
-            lastClicked: null,
-            // a ordem manual é de cada playlist; sem ela, "Personalizada" volta para a ordem da playlist
-            ...(() => {
-              const customOrder = savedCustomOrder(url)
-              return { customOrder, ...(!customOrder && get().sortId === CUSTOM_SORT_ID ? { sortId: SORT_PRESETS[0].id } : {}) }
-            })(),
-            // ao trocar de playlist a busca é limpa; na abertura do app (sem playlist anterior) mantém a restaurada
-            ...(prevUrl ? { filterText: '' } : {})
-          })
-    })
-    // o archive precisa estar lido antes das faixas chegarem (define a seleção padrão)
-    const outputDir = (await window.api.settings.get()).outputDir
-    await get().refreshFolder(outputDir)
-    try {
-      const { loadId } = await window.api.playlist.load(url, { refresh })
-      // eventos podem ter chegado antes do invoke retornar: adota o loadId deles se já existir
-      if (!get().loadId) set({ loadId })
-    } catch (e) {
-      set({ status: 'error', error: cleanError(e) })
+    const s = get()
+    if (!s.loadingUrl) return start({ url, refresh, quiet: false })
+    if (s.loadingUrl === url || s.pending.some((p) => p.url === url)) return
+    if (s.status !== 'enriching') {
+      // listando outro link (rápido): espera a vez
+      set({ pending: [...s.pending, { url, refresh, quiet: false }] })
+      return
     }
+    // o enriquecimento pode demorar: interrompe, carrega o novo e depois retoma (só o que falta)
+    const resume: PendingLoad = { url: s.loadingUrl, refresh: false, quiet: true }
+    await stopCurrent()
+    set((st) => ({ pending: [resume, ...st.pending] }))
+    await start({ url, refresh, quiet: false })
+  },
+
+  restore: (urls) => {
+    const [first, ...rest] = urls
+    if (!first) return
+    set({ pending: rest.map((url) => ({ url, refresh: false, quiet: true })) })
+    void start({ url: first, refresh: false, quiet: true })
+  },
+
+  refreshAll: () => {
+    const [first, ...rest] = get().sources.map((x) => ({ url: x.url, refresh: true, quiet: true }))
+    if (!first || get().loadingUrl) return
+    set({ pending: rest })
+    void start(first)
   },
 
   cancel: async () => {
-    await window.api.playlist.cancel()
-    set((s) => ({ status: s.order.length ? 'ready' : 'idle', loadId: null }))
+    set({ pending: [] })
+    await stopCurrent()
+    set((s) => ({ status: s.order.length ? 'ready' : 'idle' }))
   },
 
-  applyEvent: (e) =>
+  removeSource: async (url) => {
+    if (get().loadingUrl === url) await stopCurrent()
     set((s) => {
-      // ignora eventos de carregamentos antigos
-      if (s.loadId && e.loadId !== s.loadId) return {}
+      const gone = new Set(s.order.filter((id) => s.rowSource[id] === url))
+      const order = s.order.filter((id) => !gone.has(id))
+      const tracks = withoutRows(s.tracks, gone)
+      reindex(tracks, order)
+      return {
+        ...withSources(s.sources.filter((x) => x.url !== url)),
+        pending: s.pending.filter((p) => p.url !== url),
+        order,
+        tracks,
+        rowSource: withoutRows(s.rowSource, gone),
+        selected: withoutRows(s.selected, gone),
+        formatOverride: withoutRows(s.formatOverride, gone),
+        customOrder: s.customOrder?.filter((id) => !gone.has(id)) ?? null
+      }
+    })
+    if (!get().loadingUrl) finish(get().sources.length ? {} : { status: 'idle', error: null, warnings: [] })
+  },
+
+  clear: async () => {
+    set({ pending: [] })
+    if (get().loadingUrl) await stopCurrent()
+    set((s) => ({
+      ...withSources([]),
+      rowSource: {}, tracks: {}, order: [], selected: {}, formatOverride: {}, customOrder: null, lastClicked: null,
+      status: 'idle', enrich: null, warnings: [], error: null, filterText: '',
+      ...(s.sortId === CUSTOM_SORT_ID ? { sortId: SORT_PRESETS[0].id } : {})
+    }))
+  },
+
+  applyEvent: (e) => {
+    const s0 = get()
+    // ignora eventos de carregamentos antigos (parados/encerrados)
+    if (dead.has(e.loadId) || !s0.loadingUrl || (s0.loadId && e.loadId !== s0.loadId)) return
+    if (e.type === 'enriched' || e.type === 'error') dead.add(e.loadId) // o invoke pode ainda não ter retornado
+    if (e.type === 'enriched') return finish({})
+    if (e.type === 'error') {
+      const label = s0.sources.length > 1 ? `${s0.sources.find((x) => x.url === s0.loadingUrl)?.playlist?.title ?? s0.loadingUrl}: ` : ''
+      return finish({ status: 'error', error: label + e.message })
+    }
+    set((s) => {
       const base = s.loadId ? {} : { loadId: e.loadId }
+      const src = s.loadingUrl as string
       switch (e.type) {
-        case 'info':
-          return { ...base, playlist: e.playlist }
+        case 'info': {
+          // o mesmo conteúdo já está na lista por outro link: vira atualização daquela fonte
+          const dup = s.sources.find((x) => x.url !== src && x.playlist?.id === e.playlist.id)
+          if (dup) return { ...base, ...withSources(s.sources.filter((x) => x.url !== src)), loadingUrl: dup.url }
+          return { ...base, ...withSources(s.sources.map((x) => (x.url === src ? { ...x, playlist: e.playlist } : x))) }
+        }
         case 'tracks': {
           const tracks = { ...s.tracks }
           const order = [...s.order]
           const selected = { ...s.selected }
+          const rowSource = { ...s.rowSource }
           for (const t of e.tracks) {
             // linhas são identificadas por rowId (vídeo original); videoId pode ser o substituto
             const prev = tracks[t.rowId]
+            if (prev && rowSource[t.rowId] !== src) continue // já veio de outra fonte da lista: fica lá
             if (!prev) {
               order.push(t.rowId)
+              rowSource[t.rowId] = src
               // novas faixas entram selecionadas, exceto indisponíveis e já baixadas
               if (!(t.rowId in selected)) selected[t.rowId] = defaultSelected(t, s)
             } else if (!isUnavailable(prev.availability) && isUnavailable(t.availability)) {
               selected[t.rowId] = false // descobriu-se indisponível no enriquecimento
             }
-            tracks[t.rowId] = t
+            // `index` na lista é a posição global (as fontes se somam); a listagem final reorganiza
+            tracks[t.rowId] = { ...t, index: prev?.index ?? order.length }
           }
-          order.sort(byIndex(tracks))
-          return { ...base, tracks, order, selected }
+          return { ...base, tracks, order, selected, rowSource }
         }
         case 'listed': {
-          // lista final: remove faixas do cache que saíram da playlist e reindexa
-          const tracks: Record<string, Track> = {}
-          e.videoIds.forEach((id, i) => {
-            if (s.tracks[id]) tracks[id] = { ...s.tracks[id], index: i + 1 }
-          })
-          return { ...base, tracks, order: e.videoIds.filter((id) => tracks[id]), status: 'enriching' }
+          // lista final desta fonte: remove faixas do cache que saíram da playlist e reindexa a lista toda
+          const rows = e.videoIds.filter((id) => s.tracks[id] && s.rowSource[id] === src)
+          const keep = new Set(rows)
+          const gone = new Set(s.order.filter((id) => s.rowSource[id] === src && !keep.has(id)))
+          const tracks = withoutRows(s.tracks, gone)
+          const order = rebuildOrder(s.sources, s.order, s.rowSource, src, rows)
+          reindex(tracks, order)
+          const allDup = rows.length === 0 && e.videoIds.length > 0
+          return {
+            ...base, tracks, order, rowSource: withoutRows(s.rowSource, gone), status: 'enriching',
+            ...(allDup ? { warnings: [...s.warnings, 'As faixas desse link já estavam na lista (vieram de outro link); nada foi acrescentado.'] } : {})
+          }
         }
         case 'enrich-progress':
           return { ...base, enrich: { done: e.done, total: e.total }, status: 'enriching' }
-        case 'enriched':
-          return { ...base, status: 'ready' }
         case 'warning':
           return { ...base, warnings: [...s.warnings, e.message] }
-        case 'error':
-          return { ...base, status: 'error', error: e.message }
       }
-    }),
+    })
+  },
 
   setSort: (sortId) => set({ sortId }),
   moveTrack: (rowId, position, currentIds) =>
@@ -264,7 +418,8 @@ export const usePlaylist = create<PlaylistState>((set, get) => ({
       // trocar o vídeo invalida a escolha manual de formato (os formatos são de outro vídeo)
       if (s.tracks[t.rowId]?.videoId !== t.videoId) delete formatOverride[t.rowId]
       return {
-        tracks: { ...s.tracks, [t.rowId]: t },
+        // o main devolve a posição na playlist de origem; na lista vale a posição global
+        tracks: { ...s.tracks, [t.rowId]: { ...t, index: s.tracks[t.rowId]?.index ?? t.index } },
         selected: { ...s.selected, [t.rowId]: defaultSelected(t, s) },
         formatOverride
       }
@@ -277,7 +432,8 @@ export const usePlaylist = create<PlaylistState>((set, get) => ({
       else delete formatOverride[videoId]
       return { formatOverride }
     })
-}))
+  }
+})
 
 export function bindPlaylistEvents(): () => void {
   return window.api.playlist.onEvent((e) => {

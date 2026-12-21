@@ -1,7 +1,7 @@
 import { memo, useState } from 'react'
 import type { Availability } from '@shared/ipc'
 import { formatLabel, isUnavailable, needsReplacement, pickFormat } from '@shared/tracks'
-import { fileMatch, usePlaylist } from '@renderer/store/playlist'
+import { fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { useSettings } from '@renderer/store/settings'
 import { useQueue } from '@renderer/store/queue'
 import { currentOrderedTracks } from '@renderer/store/useVisibleTracks'
@@ -129,7 +129,7 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
   const setFormatOverride = usePlaylist((s) => s.setFormatOverride)
   const pref = useSettings((s) => s.settings?.audioFormat ?? 'best')
   const numberMode = useSettings((s) => s.settings?.numberMode ?? 'batch')
-  const playlistId = usePlaylist((s) => s.playlist?.id ?? null)
+  const playlistId = usePlaylist((s) => playlistIdOf(s, rowId))
   const dl = useDownloadBadge(rowId)
   if (!t) return null
 

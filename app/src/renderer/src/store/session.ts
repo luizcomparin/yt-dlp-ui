@@ -3,10 +3,10 @@ import { usePlaylist } from './playlist'
 
 // Sessão da interface: reabrir o app "de onde parou".
 // Guardado no localStorage da janela (estado só de UI; os dados de verdade estão no SQLite):
-//  - ui.session           → última playlist aberta, ordenação, filtro "Exibir", busca
+//  - ui.session           → links da lista, ordenação, filtro "Exibir", busca
 //  - ui.sel:<url>         → seleção e formatos escolhidos daquela playlist
-//  - ui.scroll:<url>      → posição de rolagem da tabela
-//  - ui.order:<url>       → ordem "Personalizada" (rowIds) daquela playlist
+//  - ui.scroll:<url>      → posição de rolagem da tabela (url do 1º link da lista)
+//  - ui.order:<urls>      → ordem "Personalizada" (rowIds) da lista (links separados por \n; um link = a própria url)
 
 const SESSION_KEY = 'ui.session'
 const selKey = (url: string): string => `ui.sel:${url}`
@@ -14,7 +14,10 @@ export const scrollKey = (url: string): string => `ui.scroll:${url}`
 const orderKey = (url: string): string => `ui.order:${url}`
 
 interface Session {
-  url: string
+  /** Links da lista, na ordem em que entraram. */
+  urls?: string[]
+  /** Formato antigo (uma playlist só). */
+  url?: string
   sortId: string
   availabilityFilter: AvailabilityFilter
   filterText: string
@@ -67,8 +70,19 @@ export function savedCustomOrder(url: string): string[] | null {
   return Array.isArray(o) && o.length ? o : null
 }
 
-/** Última URL aberta (para preencher o campo do cabeçalho). */
-export const lastUrl = (): string => read<Session>(SESSION_KEY)?.url ?? ''
+/** Links da lista (os que já entraram e os que esperam a vez), na ordem. */
+const listUrls = (st: ReturnType<typeof usePlaylist.getState>): string[] => [
+  ...new Set([...st.sources.map((x) => x.url), ...(st.loadingUrl ? [st.loadingUrl] : []), ...st.pending.map((p) => p.url)])
+]
+
+/** Chave da ordem manual da lista: o próprio link quando há um só (compatível com versões anteriores). */
+const listOrderKey = (urls: string[]): string => orderKey(urls.join('\n'))
+
+/** Último link aberto (para preencher o campo do cabeçalho). */
+export const lastUrl = (): string => {
+  const s = read<Session>(SESSION_KEY)
+  return s?.urls?.at(-1) ?? s?.url ?? ''
+}
 
 /**
  * Restaura a sessão e passa a salvá-la a cada mudança (com debounce).
@@ -78,18 +92,22 @@ export function startSession(): void {
   const s = read<Session>(SESSION_KEY)
   const store = usePlaylist.getState()
   if (s) {
+    const urls = s.urls ?? (s.url ? [s.url] : [])
+    const customOrder = urls.length ? read<string[]>(listOrderKey(urls)) : null
     usePlaylist.setState({
       sortId: s.sortId ?? store.sortId,
       availabilityFilter: s.availabilityFilter ?? store.availabilityFilter,
-      filterText: s.filterText ?? ''
+      filterText: s.filterText ?? '',
+      customOrder: Array.isArray(customOrder) && customOrder.length ? customOrder : null
     })
-    if (s.url) void usePlaylist.getState().load(s.url)
+    usePlaylist.getState().restore(urls)
   }
 
   let timer: ReturnType<typeof setTimeout> | null = null
   usePlaylist.subscribe((st, prev) => {
     const changed =
-      st.url !== prev.url ||
+      st.sources !== prev.sources ||
+      st.pending !== prev.pending ||
       st.sortId !== prev.sortId ||
       st.availabilityFilter !== prev.availabilityFilter ||
       st.filterText !== prev.filterText ||
@@ -100,16 +118,23 @@ export function startSession(): void {
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
       const cur = usePlaylist.getState()
-      if (!cur.url) return
-      write(SESSION_KEY, { url: cur.url, sortId: cur.sortId, availabilityFilter: cur.availabilityFilter, filterText: cur.filterText } satisfies Session)
-      // só salva a seleção depois que a playlist tem faixas (evita gravar vazio durante o carregamento)
-      if (cur.order.length) {
+      const urls = listUrls(cur)
+      write(SESSION_KEY, { urls, sortId: cur.sortId, availabilityFilter: cur.availabilityFilter, filterText: cur.filterText } satisfies Session)
+      // só salva a seleção depois que a lista tem faixas (evita gravar vazio durante o carregamento)
+      if (!cur.order.length) return
+      // seleção e formatos ficam guardados por link (reabrir o link depois, sozinho ou com outros, recupera)
+      for (const src of cur.sources) {
         const on: string[] = []
         const off: string[] = []
-        for (const [id, v] of Object.entries(cur.selected)) (v ? on : off).push(id)
-        write(selKey(cur.url), { on, off, formatOverride: cur.formatOverride } satisfies SavedSelection)
-        if (cur.customOrder) write(orderKey(cur.url), cur.customOrder)
+        const formatOverride: Record<string, string> = {}
+        for (const id of cur.order) {
+          if (cur.rowSource[id] !== src.url) continue
+          if (id in cur.selected) (cur.selected[id] ? on : off).push(id)
+          if (cur.formatOverride[id]) formatOverride[id] = cur.formatOverride[id]
+        }
+        if (on.length || off.length) write(selKey(src.url), { on, off, formatOverride } satisfies SavedSelection)
       }
+      if (cur.customOrder) write(listOrderKey(urls), cur.customOrder)
     }, 500)
   })
 }

@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { JobStatus } from '@shared/ipc'
 import { useQueue } from '@renderer/store/queue'
-import { usePlaylist } from '@renderer/store/playlist'
+import { playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { usePersistentState } from '@renderer/lib/usePersistentState'
 import { formatBytes, formatEta } from '@renderer/lib/format'
 import { countByGroup, QUEUE_GROUPS, QUEUE_SORTS, viewJobs, type QueueGroup, type QueueSort } from '@renderer/lib/queueView'
@@ -36,17 +36,17 @@ function useCountdown(until: number | null): string | null {
 const QueueRow = memo(function QueueRow({ id }: { id: string }) {
   const j = useQueue((s) => s.jobs[id])
   const [showCmd, setShowCmd] = useState(false)
-  // linha da playlist carregada que corresponde a este job (para "substituir" na própria fila)
+  // linha da lista carregada (mesmo vídeo, vindo da mesma playlist) que corresponde a este job (para "substituir" na própria fila)
   const replaceRowId = usePlaylist((s) => {
-    if (!j || j.status !== 'error' || !s.playlist || s.playlist.id !== j.playlistId) return null
-    for (const [rowId, t] of Object.entries(s.tracks)) if (t.videoId === j.videoId) return rowId
+    if (!j || j.status !== 'error') return null
+    for (const [rowId, t] of Object.entries(s.tracks)) if (t.videoId === j.videoId && playlistIdOf(s, rowId) === j.playlistId) return rowId
     return null
   })
   const setReplacing = usePlaylist((s) => s.setReplacing)
-  // posição: o mesmo "#" da playlist (se ela estiver carregada); senão, a posição na fila
+  // posição: a da faixa na lista carregada (se a playlist dela estiver lá); senão, a posição na fila
   const playlistIndex = usePlaylist((s) => {
-    if (!j || !s.playlist || s.playlist.id !== j.playlistId) return null
-    for (const t of Object.values(s.tracks)) if (t.videoId === j.videoId) return t.index
+    if (!j) return null
+    for (const [rowId, t] of Object.entries(s.tracks)) if (t.videoId === j.videoId && playlistIdOf(s, rowId) === j.playlistId) return t.index
     return null
   })
   const queueRank = useQueue((s) => s.order.indexOf(id) + 1)

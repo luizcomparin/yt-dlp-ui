@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { SearchResult } from '@shared/ipc'
-import { usePlaylist } from '@renderer/store/playlist'
+import { playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { useQueue } from '@renderer/store/queue'
 import { useSettings } from '@renderer/store/settings'
 import { formatDuration } from '@renderer/lib/format'
@@ -19,7 +19,8 @@ function initialQuery(title: string, videoId: string): string {
  */
 export function ReplaceDialog({ rowId, onClose }: { rowId: string; onClose: () => void }) {
   const t = usePlaylist((s) => s.tracks[rowId])
-  const playlist = usePlaylist((s) => s.playlist)
+  // playlist de onde a faixa veio (a lista pode somar vários links)
+  const playlistId = usePlaylist((s) => playlistIdOf(s, rowId))
   const setRow = usePlaylist((s) => s.setRow)
   const original = t?.replacedFrom ?? (t ? { videoId: t.videoId, title: t.title, availability: t.availability, availabilityReason: t.availabilityReason } : null)
 
@@ -44,7 +45,7 @@ export function ReplaceDialog({ rowId, onClose }: { rowId: string; onClose: () =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  if (!t || !playlist || !original) return null
+  if (!t || !playlistId || !original) return null
 
   async function search(): Promise<void> {
     if (!query.trim()) return
@@ -64,7 +65,7 @@ export function ReplaceDialog({ rowId, onClose }: { rowId: string; onClose: () =
     setError(null)
     try {
       const oldVideoId = t.videoId
-      const row = await window.api.playlist.replace({ playlistId: playlist.id, originalId: rowId, url })
+      const row = await window.api.playlist.replace({ playlistId, originalId: rowId, url })
       setRow(row)
       // se o vídeo antigo tem um job com erro/pendente nesta pasta, troca o vídeo NO MESMO job (mantém a posição na fila)
       const q = useQueue.getState()
@@ -83,7 +84,7 @@ export function ReplaceDialog({ rowId, onClose }: { rowId: string; onClose: () =
   }
 
   const undo = async (): Promise<void> => {
-    setRow(await window.api.playlist.unreplace(playlist.id, rowId))
+    setRow(await window.api.playlist.unreplace(playlistId, rowId))
     onClose()
   }
 
