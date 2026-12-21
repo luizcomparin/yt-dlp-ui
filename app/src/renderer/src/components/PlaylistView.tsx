@@ -50,12 +50,11 @@ export function PlaylistView() {
   const sources = usePlaylist((s) => s.sources)
   const loadingUrl = usePlaylist((s) => s.loadingUrl)
   const pendingCount = usePlaylist((s) => s.pending.length)
-  const rowSource = usePlaylist((s) => s.rowSource)
   const sortId = usePlaylist((s) => s.sortId)
   const hasCustomOrder = usePlaylist((s) => !!s.customOrder)
   const filterText = usePlaylist((s) => s.filterText)
   const availabilityFilter = usePlaylist((s) => s.availabilityFilter)
-  const { refreshAll, cancel, removeSource, clear, setSort, setFilterText, setAvailabilityFilter, setSelected, invertSelection } = usePlaylist.getState()
+  const { refreshAll, cancel, clear, setSort, setFilterText, setAvailabilityFilter, setSelected, invertSelection } = usePlaylist.getState()
 
   const archived = usePlaylist((s) => s.archived)
   const replacing = usePlaylist((s) => s.replacing)
@@ -86,13 +85,6 @@ export function PlaylistView() {
     }
     return { unavailable, pending, downloaded, sameName, byFilter }
   }, [order, tracks, archived, fileKeys, errorVideoIds])
-
-  // faixas de cada link da lista
-  const perSource = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const id of order) m.set(rowSource[id], (m.get(rowSource[id]) ?? 0) + 1)
-    return m
-  }, [order, rowSource])
 
   // selecionadas que ainda NÃO estão na fila (pendentes/concluídas) nem baixadas — erros contam (serão re-tentados no lugar)
   const queueJobs = useQueue((s) => s.jobs)
@@ -247,31 +239,6 @@ export function PlaylistView() {
             <Icon name="trash" /> Limpar lista
           </button>
         </div>
-        {multi && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {sources.map((src) => (
-              <span
-                key={src.url}
-                className="flex max-w-72 items-center gap-1.5 rounded-md border border-white/10 bg-white/4 py-0.5 pr-0.5 pl-2 text-[11px] text-white/80"
-                title={src.url}
-              >
-                <span className="truncate">{src.playlist?.title ?? src.url}</span>
-                <span className={src.url === loadingUrl ? 'text-blue-300' : 'text-white/35'}>
-                  {perSource.get(src.url) ?? 0}
-                  {src.url === loadingUrl && '…'}
-                </span>
-                <button
-                  className="rounded px-1 text-white/40 hover:bg-white/10 hover:text-white"
-                  onClick={() => void removeSource(src.url)}
-                  title="Tirar este link (e as faixas dele) da lista"
-                  aria-label={`Tirar ${src.playlist?.title ?? src.url} da lista`}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
         {enrich && status === 'enriching' && (
           <div className="mt-2 h-0.5 overflow-hidden rounded bg-white/10">
             <div className="h-full bg-blue-500 transition-[width]" style={{ width: `${(enrich.done / Math.max(1, enrich.total)) * 100}%` }} />
@@ -286,10 +253,10 @@ export function PlaylistView() {
 
       {/* barra de ferramentas: busca, ordenação, filtros */}
       <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2 text-xs">
-        <div className={`${ui.field} flex w-48 items-center gap-2 py-0 focus-within:border-blue-500/70`}>
-          <Icon name="search" className="text-white/35" />
+        <div className="flex w-48 items-center gap-2 rounded-md border border-white/10 bg-[#0f1318] px-2.5 py-1.5 focus-within:border-blue-500/70">
+          <Icon name="search" size={13} className="text-white/35" />
           <input
-            className="min-w-0 flex-1 bg-transparent py-1.5 outline-none placeholder:text-white/30"
+            className="min-w-0 flex-1 bg-transparent text-xs text-white/90 outline-none placeholder:text-white/30"
             placeholder="Buscar título ou canal"
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}

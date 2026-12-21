@@ -41,7 +41,7 @@ Carregar um link **soma** as faixas dele à lista, em vez de trocar ([ADR 0006](
 | "parar" | Para o carregamento atual e descarta os que aguardavam |
 | "atualizar tudo" | Recarrega todos os links ignorando o cache, um por vez |
 | "limpar lista" | Esvazia a lista (arquivos baixados e fila não mudam) |
-| × de um link (aparece com 2 ou mais links) | Tira o link e as faixas que vieram dele |
+| ~~× de um link~~ | Removido da UI junto com os chips dos links (pedido do usuário, v0.5.0). A ação `removeSource` continua no store |
 
 - **Estado** (`store/playlist.ts`): `sources` (links na ordem), `rowSource` (rowId → link de origem), `loadingUrl`, `pending` (espera). `playlist` é um **resumo** para títulos: a própria playlist, ou "A + N outras" (`summarize`).
 - **`Track.index` no renderer = posição na lista toda.** A listagem final de um link (`listed`) remonta a ordem fonte por fonte (`rebuildOrder`) e reindexa (`reindex`). Por isso "Ordem da playlist" é a ordem dos links e, dentro de cada um, a da playlist.
@@ -145,7 +145,7 @@ Visual definido na [ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md).
 - **Cabeçalho:** botão da coluna lateral, logo, campo do link, **Carregar**, Console, CD / MP3, Erros (com a contagem de falhas em vermelho), engrenagem (abre o modal de [configurações](settings.md)) e **Fila** (mostra "N ativos").
 - **Três colunas:** coluna lateral (atalhos das configurações, ver [settings](settings.md)), lista no meio e [fila](queue.md) à direita. As duas laterais são retráteis, com estado lembrado no `localStorage` (`usePersistentState`: `ui.showSettings`, `ui.showQueue`).
 - **Dependências:** uma linha de status no pé da coluna lateral ("yt-dlp · ffmpeg · deno prontos" ou "faltando: …"), com o link "gerenciar"/"instalar", que abre o modal na aba Dependências. Se faltar yt-dlp ou ffmpeg, o modal abre sozinho nessa aba (uma vez por abertura do app).
-- **Cabeçalho da lista:** título, resumo colorido (faixas · baixadas em verde · indisponíveis em âmbar · "listando…" em azul com spinner), "Atualizar tudo"/"Parar", "Limpar lista" e os chips dos links.
+- **Cabeçalho da lista:** título, resumo colorido (faixas · baixadas em verde · indisponíveis em âmbar · "listando…" em azul com spinner), "Atualizar tudo"/"Parar" e "Limpar lista". Os chips de cada link (com o × para tirar um link) foram removidos: com vários links, o título mostra "N links na lista".
 - **Barra de filtros:** busca, "Ordenar" e o filtro de disponibilidade como **abas** (Disponíveis, Todas, Precisam trocar; Substituídas e Erros só aparecem quando têm faixas). O formato padrão saiu daqui e foi para a coluna lateral e o modal.
 - **Coluna "Estado"** na tabela: a marca de download (na fila, baixando N% com barra de progresso, pausado, erro, baixada, já existe na pasta, baixada em outra pasta) e a de disponibilidade (privado, removido, indisponível, restrito). A marca "⇄ substituída" continua na 2ª linha, junto do canal.
 - **Coluna "Publicado"** se esconde quando a área da tabela fica estreita (container query `@4xl`).
