@@ -55,12 +55,20 @@ function instagramCode(url: URL): string | null {
 }
 
 /**
- * Id do vídeo de um link do Facebook (`/reel/<id>`, `/watch?v=<id>`, `/<página>/videos/<id>`), ou null.
- * `fb.watch` e `/share/` não trazem o id no link.
+ * Id do vídeo de um link do Facebook (`/reel/<id>`, `/watch?v=<id>`, `/<página>/videos/<id>`,
+ * `/story.php?story_fbid=<id>`), ou null. Links de compartilhamento não trazem o id: ver `isFacebookShareUrl`.
  */
 function facebookCode(url: URL): string | null {
   if (/^\/(?:watch(?:\/live)?|video\.php)\/?$/.test(url.pathname)) return url.searchParams.get('v')?.match(/^\d+$/)?.[0] ?? null
+  if (/^\/(?:story|permalink)\.php$/.test(url.pathname)) return url.searchParams.get('story_fbid')?.match(/^\d+$/)?.[0] ?? null
   return url.pathname.match(/^\/(?:reel|[^/]+\/videos(?:\/[^/]+)?)\/(\d+)\/?$/)?.[1] ?? null
+}
+
+/** Link de compartilhamento de um vídeo do Facebook (`fb.watch/<código>`, `/share/r|v/<código>`): o id só vem abrindo o link. */
+export function isFacebookShareUrl(url: string): boolean {
+  const u = parseUrl(url)
+  if (!u || siteOfUrl(url) !== 'facebook') return false
+  return u.hostname === 'fb.watch' ? /^\/[\w-]+\/?$/.test(u.pathname) : /^\/share\/[rv]\/[\w-]+\/?$/.test(u.pathname)
 }
 
 /** `videoId` de um link de post com vídeo (Instagram, Facebook), ou null. */

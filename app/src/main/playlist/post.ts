@@ -12,7 +12,7 @@ import { parseLine } from '../ytdlp/parse'
 export const UNSUPPORTED_LINK: Record<PostSite, string> = {
   instagram: 'Do Instagram, só links de posts e reels (instagram.com/p/… ou /reel/…) são suportados.',
   facebook:
-    'Do Facebook, só links de vídeos e reels (facebook.com/reel/…, /watch?v=… ou /página/videos/…) são suportados. Se for um link de compartilhamento (fb.watch ou /share/), abra no navegador e copie o endereço completo.'
+    'Do Facebook, só links de vídeos e reels (facebook.com/reel/…, /watch?v=…, /página/videos/… ou de compartilhamento: /share/r/…, /share/v/… e fb.watch/…) são suportados.'
 }
 const MULTIPLE: Record<PostSite, string> = {
   instagram: 'Esse post do Instagram é um carrossel (vários itens). Por enquanto, só posts com um único vídeo são suportados.',

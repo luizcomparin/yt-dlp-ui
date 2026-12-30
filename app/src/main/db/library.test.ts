@@ -26,6 +26,12 @@ describe('library', () => {
     expect(lib.getPlaylist('PL1')?.title).toBe('Minha')
   })
 
+  it('acha a playlist pelo link com que foi carregada', () => {
+    lib.upsertPlaylist({ id: 'video:fb:1', url: 'https://fb.watch/abc/', title: 'x', channel: null, count: 1, isSingleVideo: true })
+    expect(lib.playlistIdByUrl('https://fb.watch/abc/')).toBe('video:fb:1')
+    expect(lib.playlistIdByUrl('https://fb.watch/outro/')).toBeNull()
+  })
+
   it('reescrever itens remove os que saíram e ignora duplicatas', () => {
     lib.upsertPlaylist({ id: 'PL1', url: 'u', title: 'x', channel: null, count: null, isSingleVideo: false })
     for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb']) lib.upsertFlatEntry(flat(id))

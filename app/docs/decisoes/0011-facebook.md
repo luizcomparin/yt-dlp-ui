@@ -1,6 +1,6 @@
 # ADR 0011: vídeos e reels do Facebook, pelo caminho dos posts
 
-- **Status:** aceita
+- **Status:** aceita; a recusa de `fb.watch` e `/share/` foi substituída pela [ADR 0012](0012-facebook-compartilhamento.md)
 - **Data:** 2026-12-29
 
 ## Contexto
