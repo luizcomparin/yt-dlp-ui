@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { IpcChannels, type DownloadedFormat, type EnqueueDownload, type EnqueueItem, type JobStatus, type QueueEvent, type QueueJob, type QueueState } from '@shared/ipc'
 import { antiBlockArgs, backoffMs, PROFILES } from '@shared/antiblock'
-import { defaultMediaFor, hasFormat, mediaKey, planDownload, toEnqueue } from '@shared/media'
+import { defaultMediaFor, hasFormat, mediaKey, parseRule, planDownload, toEnqueue } from '@shared/media'
 import { isPostVideo, siteOf, siteTemplate, type Site } from '@shared/sites'
 import { broadcast } from '../events'
 import { getSettings } from '../settings/store'
 import { resolveToolPaths } from '../deps'
 import { getDb } from '../db'
+import { createLibrary } from '../db/library'
 import { run, type RunHandle } from '../runner'
 import { buildDownloadArgs, cookieArgs } from '../ytdlp/args'
 import { formatCommand } from '../ytdlp/split-args'
@@ -156,6 +157,8 @@ export async function setFormat(changes: Array<{ id: string; download: EnqueueDo
     if (!j || isFinished(j)) continue
     if (j.status === 'running' && !running.has(id)) continue // já baixou, só falta registrar
     if (j.media === download.media && j.format === download.format && j.container === download.container) continue
+    // o vídeo já tem outro item desse tipo esperando: os dois baixariam a mesma coisa
+    if (j.media !== download.media && hasTwin(j, download.media)) continue
     Object.assign(j, jobFormat(download), { attempts: 0 })
     notBefore.delete(id)
     changed++
@@ -173,6 +176,17 @@ export async function setFormat(changes: Array<{ id: string; download: EnqueueDo
   // com um reinício em curso, quem chama o agendador é o término dele: chamar aqui daria a vaga ao próximo da fila
   if (!restarting) void tick()
   return changed
+}
+
+const hasTwin = (j: StoredJob, media: StoredJob['media']): boolean =>
+  [...jobs.values()].some((o) => o !== j && !isFinished(o) && o.videoId === j.videoId && o.media === media && o.outputDir === j.outputDir)
+
+/** Troca o formato de um job por uma regra, pelos formatos do vídeo no banco (sem eles, o seletor genérico). */
+export async function setRule(id: string, choice: string): Promise<number> {
+  const j = jobs.get(id)
+  if (!j || !parseRule(choice)) return 0
+  const track = createLibrary(getDb()).getTrack(j.videoId, 0)
+  return setFormat([{ id, download: toEnqueue(planDownload(track, getSettings(), choice)) }])
 }
 
 export function addToQueue(items: EnqueueItem[]): { added: number; retried: number; updated: number; skippedDuplicates: number } {

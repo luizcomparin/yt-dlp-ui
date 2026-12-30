@@ -129,6 +129,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IpcChannels.queueRemoveJob, (_e, id: string) => queue.removeJob(id))
   ipcMain.handle(IpcChannels.queueClear, (_e, statuses: JobStatus[]) => queue.clearByStatus(statuses))
   ipcMain.handle(IpcChannels.queueSetFormat, (_e, changes: Array<{ id: string; download: EnqueueDownload }>) => queue.setFormat(changes))
+  ipcMain.handle(IpcChannels.queueSetRule, (_e, id: string, choice: string) => queue.setRule(id, choice))
   ipcMain.handle(IpcChannels.queueClearFinished, () => queue.clearFinished())
   ipcMain.handle(IpcChannels.archiveIds, (_e, outputDir: string) => readArchiveIds(outputDir))
 }

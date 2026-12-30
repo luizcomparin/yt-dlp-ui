@@ -63,6 +63,7 @@ const api: RendererApi = {
     removeJob: (id) => ipcRenderer.invoke(IpcChannels.queueRemoveJob, id),
     clear: (statuses) => ipcRenderer.invoke(IpcChannels.queueClear, statuses),
     setFormat: (changes) => ipcRenderer.invoke(IpcChannels.queueSetFormat, changes),
+    setRule: (id, choice) => ipcRenderer.invoke(IpcChannels.queueSetRule, id, choice),
     clearFinished: () => ipcRenderer.invoke(IpcChannels.queueClearFinished),
     retryFailed: () => ipcRenderer.invoke(IpcChannels.queueRetryFailed),
     replaceJob: (id, video) => ipcRenderer.invoke(IpcChannels.queueReplaceJob, id, video),

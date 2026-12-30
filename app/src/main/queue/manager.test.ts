@@ -128,6 +128,31 @@ describe('trocar o formato', () => {
   })
 })
 
+describe('regra pelo painel da fila', () => {
+  it('usa os formatos guardados do vídeo; sem eles, o seletor genérico', async () => {
+    const formats = [['136', 720], ['137', 1080]].map(([formatId, quality]) => ({ formatId, ext: 'mp4', vcodec: 'avc1', width: null, height: quality, quality, fps: 30, tbr: 1, filesize: 1, filesizeIsEstimate: false, dynamicRange: 'SDR' }))
+    db.getDb().prepare("INSERT INTO videos (id, title, video_formats_json, enriched_at, updated_at) VALUES ('b', 'b', ?, 1, 1)").run(JSON.stringify(formats))
+    q.addToQueue([item('a', HD), item('b', HD), item('c', HD)])
+    await started(1)
+    const [, b, c] = q.listQueue().jobs
+    expect(await q.setRule(b.id, 'rule:video:1080')).toBe(1)
+    expect(await q.setRule(c.id, 'rule:video:1080')).toBe(1)
+    expect(await q.setRule(c.id, 'inválida')).toBe(0)
+    const now = q.listQueue().jobs
+    expect(now[1]).toMatchObject({ formatId: '137', formatLabel: '1080p · h264', status: 'queued' })
+    expect(now[2]).toMatchObject({ formatId: null, formatLabel: 'até 1080p' })
+    expect(now[2].format).toContain('height<=1080')
+  })
+
+  it('não troca o tipo se o vídeo já tem um item do outro tipo', async () => {
+    const audio: EnqueueDownload = { media: 'audio', format: '251', container: null, formatId: '251', label: 'opus 137k' }
+    q.addToQueue([item('x', HD), item('a', HD), item('a', audio)])
+    await started(1)
+    expect(await q.setRule(q.listQueue().jobs[2].id, 'rule:video:1080')).toBe(0)
+    expect(q.listQueue().jobs[2].media).toBe('audio')
+  })
+})
+
 describe('esvaziar', () => {
   it('remove tudo que não terminou, para o download e não começa outro', async () => {
     q.addToQueue([item('a', HD), item('b', HD), item('c', HD)])

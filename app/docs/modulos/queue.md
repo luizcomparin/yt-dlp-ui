@@ -64,6 +64,8 @@ Decisão na [ADR 0013](../decisoes/0013-trocar-formato-na-fila.md). A UI chama `
 | Concluído | O item não muda. Na tabela, a faixa vira "já tem em 720p · h264" e pode ser baixada de novo |
 | Padrão das configurações mudou | A fila não muda sozinha; "Baixar selecionadas" atualiza os itens que esperam (`updated` no retorno de `queue:add`) |
 
+**Pelo painel da fila:** a etiqueta de formato de cada item não concluído ("1080p · h264") abre as mesmas regras do "Formato…" da seleção (`FormatRuleOptions`). `queue:set-rule` calcula o formato no processo principal, com os formatos do vídeo guardados no banco, então a playlist não precisa estar carregada; sem formatos guardados, usa o seletor genérico ("até 1080p"). Se a faixa está na lista, a escolha da linha acompanha. Um item não muda de tipo (áudio/vídeo) quando o vídeo já tem outro item desse tipo na fila.
+
 **Baixar de novo em outro formato** (`start`): o vídeo está no archive, mas `hasFormat` diz que não neste formato. O yt-dlp roda sem `--download-archive` e com um nome provisório (`Título.ytui-novo.mp4`). No fim, `placeRedownload` dá ao arquivo o nome do antigo: mesma extensão substitui, extensão diferente fica ao lado. Se o antigo estiver aberto em outro programa, os dois ficam (`Título (2).mp4`) e o aviso vai para o log de erros.
 
 ## Posição de cada item
@@ -140,7 +142,7 @@ Com "Numerar arquivos na ordem escolhida", o arquivo recebe o prefixo `01 - `, `
 - **Largura:** mínima 2, ou a do total (`numberPrefix` em `src/shared/tracks.ts`, usado por `numberedTemplate`).
 
 ## Interface (IPC)
-`queue:list`, `queue:add`, `queue:pause-all`, `queue:resume-all`, `queue:pause-job`, `queue:resume-job`, `queue:retry-job`, `queue:remove-job`, `queue:clear`, `queue:set-format`, `queue:clear-finished`, `archive:ids`.
+`queue:list`, `queue:add`, `queue:pause-all`, `queue:resume-all`, `queue:pause-job`, `queue:resume-job`, `queue:retry-job`, `queue:remove-job`, `queue:clear`, `queue:set-format`, `queue:set-rule`, `queue:clear-finished`, `archive:ids`.
 
 Evento `queue:event`: `jobs` (upsert em lote), `removed`, `state` (pausa, cooldown, contadores), `archived` (para a marca "baixada").
 

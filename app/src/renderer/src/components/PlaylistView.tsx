@@ -3,11 +3,12 @@ import { AVAILABILITY_FILTERS, CUSTOM_SORT_ID, CUSTOM_SORT_LABEL, isUnavailable,
 import { isHeld, folderState, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { LoadIssues } from './LoadIssues'
 import { mediaDefaultsOf, useMediaDefaults, useSettings } from '@renderer/store/settings'
-import { AUDIO_PREF_LABEL, choiceKind, mediaKey, parseRule, planDownload, ruleChoice, ruleLabel, toEnqueue, VIDEO_QUALITIES } from '@shared/media'
+import { choiceKind, mediaKey, parseRule, planDownload, ruleLabel, toEnqueue } from '@shared/media'
 import { changeFormats, useQueue } from '@renderer/store/queue'
 import { useErrorVideoIds, useOrderedTracks, useSelectionSummary, useVisibleTracks, writeCurrentM3u } from '@renderer/store/useVisibleTracks'
 import { formatBytes, formatDuration } from '@renderer/lib/format'
 import { useDelayed } from '@renderer/lib/useDelayed'
+import { FormatRuleOptions } from './FormatRuleOptions'
 import { TrackTable } from './TrackTable'
 import { Spinner } from './Spinner'
 import { ReplaceDialog } from './ReplaceDialog'
@@ -399,18 +400,7 @@ export function PlaylistView() {
           title="Aplica o mesmo formato a todas as selecionadas. Vídeos sem a qualidade escolhida baixam a melhor abaixo."
         >
           <option value="" disabled hidden>Formato…</option>
-          <optgroup label="Áudio">
-            {(['best', 'opus', 'm4a'] as const).map((pref) => (
-              <option key={pref} value={ruleChoice({ kind: 'audio', pref })}>{AUDIO_PREF_LABEL[pref]}</option>
-            ))}
-          </optgroup>
-          <optgroup label="Vídeo">
-            {VIDEO_QUALITIES.map((q) => (
-              <option key={q.value} value={ruleChoice({ kind: 'video', quality: q.value })}>
-                {q.value === 'best' ? 'melhor qualidade' : `até ${q.label}`}
-              </option>
-            ))}
-          </optgroup>
+          <FormatRuleOptions />
           <option value={RESET_CHOICE}>voltar ao padrão</option>
         </select>
         <button
