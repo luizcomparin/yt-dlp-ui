@@ -422,7 +422,7 @@ function CookiesRow({ settings, save }: SectionProps) {
   )
 }
 
-const AUTOMATIONS: Array<{ key: 'autoM3u' | 'orderFileDates' | 'clipboardWatch' | 'notifyOnFinish'; title: string; description: string }> = [
+const AUTOMATIONS: Array<{ key: 'autoM3u' | 'orderFileDates' | 'clipboardWatch' | 'clipboardAutoLoad' | 'notifyOnFinish'; title: string; description: string }> = [
   { key: 'autoM3u', title: 'Gerar playlist .m3u8 ao terminar a fila', description: 'Salva a playlist na pasta de destino, na ordem exibida.' },
   {
     key: 'orderFileDates',
@@ -430,6 +430,7 @@ const AUTOMATIONS: Array<{ key: 'autoM3u' | 'orderFileDates' | 'clipboardWatch' 
     description: 'Ao gerar o M3U, as datas dos arquivos seguem a ordem: ordenar a pasta por data = ordem da playlist.'
   },
   { key: 'clipboardWatch', title: 'Oferecer carregar links copiados', description: 'Mostra um aviso quando você copia um link do YouTube, de um post/reel do Instagram ou de um vídeo/reel do Facebook.' },
+  { key: 'clipboardAutoLoad', title: 'Adicionar links copiados automaticamente', description: 'Os mesmos links entram direto na lista, sem o aviso. Não inicia o download.' },
   { key: 'notifyOnFinish', title: 'Notificar ao terminar ou pausar por bloqueio', description: 'Notificação do sistema quando a fila termina ou o site limita as requisições.' }
 ]
 

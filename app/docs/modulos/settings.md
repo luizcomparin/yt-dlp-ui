@@ -28,7 +28,8 @@
 | `presets` | `[]` | Presets salvos |
 | `autoM3u` | `true` | Gerar `.m3u8` ao terminar a fila |
 | `orderFileDates` | `true` | Ao gerar o M3U, datas dos arquivos na ordem da playlist |
-| `clipboardWatch` | `true` | Avisar ao copiar link do YouTube |
+| `clipboardWatch` | `true` | Avisar ao copiar um link suportado |
+| `clipboardAutoLoad` | `false` | Adicionar o link copiado à lista sem perguntar (também na coluna lateral) |
 | `notifyOnFinish` | `true` | Notificações do sistema |
 | `ffmpegPath` | `null` | ffmpeg customizado |
 | `ytdlpChannel` | `stable` | Canal de atualização do yt-dlp |
@@ -37,7 +38,7 @@
 - **Leitura:** `getSettings()` lê uma vez e completa com os padrões. Assim, campos novos de versões futuras aparecem sozinhos.
 - **Gravação:** `updateSettings(patch)` grava o arquivo **e emite `settings:changed`** para todas as janelas. O store da UI sempre reflete o arquivo, qualquer que seja a origem da mudança. Esse evento foi criado depois que um teste mostrou a UI desatualizada quando a mudança vinha de fora dela.
 - **Onde cada opção aparece na UI** ([ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md)):
-  - **Coluna lateral** (`Sidebar`): preset, pasta de destino, formato padrão, proteção contra bloqueio e numeração. São as opções que se mexem toda hora.
+  - **Coluna lateral** (`Sidebar`): preset, pasta de destino, formato padrão, proteção contra bloqueio, numeração e adicionar links copiados. São as opções que se mexem toda hora.
   - **Modal Configurações** (`SettingsDialog`, aberto pela engrenagem do cabeçalho ou por "Todas as configurações"): preset no topo (escolher, "Salvar como…", excluir) e abas **Arquivos** (pasta, template com variáveis clicáveis e exemplo, formato, numeração, capa), **Rede e proteção** (proteção, limite, cookies), **Automação** (M3U, datas, clipboard, notificações), **Avançado** (argumentos extras, canal do yt-dlp) e **Dependências** ([deps](deps.md)).
   - Cada opção segue o mesmo padrão: título, descrição embaixo e controle (interruptor, botões lado a lado ou campo) à direita. Tudo é salvo na hora, sem botão "salvar".
 - **Campos de texto da UI:** são não controlados (salvam ao sair do campo). Eles têm `key` com o valor atual, para serem recriados quando um preset ou outra origem muda o valor.

@@ -238,6 +238,7 @@ Desligado, a capa mantém a proporção original (16:9).
 | A12 | Copiar o link da faixa (🔗 na linha, sem disparar o aviso de link copiado) e coluna do checkbox mais estreita. Ver [modulos/ui-playlist.md](modulos/ui-playlist.md#lista-com-vários-links) ✅ |
 | A13 | Baixar posts e reels do Instagram (um vídeo por post), sempre como vídeo por padrão. Ver [modulos/posts.md](modulos/posts.md) e [ADR 0010](decisoes/0010-instagram.md) ✅ |
 | A14 | Baixar vídeos e reels do Facebook (`/reel/`, `/watch`, `/<página>/videos/`), pelo mesmo caminho do Instagram. Ver [modulos/posts.md](modulos/posts.md) e [ADR 0011](decisoes/0011-facebook.md) ✅ |
+| A15 | Adicionar links copiados à lista automaticamente, sem clicar no aviso (chave na coluna lateral, desligada por padrão). Ver [modulos/extras.md](modulos/extras.md#r11--área-de-transferência) ✅ |
 | A1 | Substituir faixa indisponível por outro vídeo (link ou busca), mantendo a posição. Ver [modulos/replace.md](modulos/replace.md) ✅ |
 
 ## 8. Decisões

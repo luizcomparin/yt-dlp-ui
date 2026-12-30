@@ -57,21 +57,27 @@ export default function App() {
     void useSettings.getState().load()
   }, [refreshDeps])
 
-  // R11: link do YouTube copiado → oferece carregar (some sozinho após 20 s)
+  // R11: link copiado → adiciona à lista (se automático) ou oferece carregar (some sozinho após 20 s)
   useEffect(() => {
     let hide: ReturnType<typeof setTimeout> | null = null
     const off = window.api.clipboard.onUrl((u) => {
       if (usePlaylist.getState().sources.some((x) => x.url === u)) return // já está na lista
       if (copiedByApp(u)) return // copiado pelo próprio app ("copiar link" de uma faixa)
-      setClipUrl(u)
       if (hide) clearTimeout(hide)
+      // com a janela "substituir" aberta, o link copiado costuma ser para ela: só pergunta
+      if (useSettings.getState().settings?.clipboardAutoLoad && !usePlaylist.getState().replacing) {
+        setClipUrl(null)
+        void load(u)
+        return
+      }
+      setClipUrl(u)
       hide = setTimeout(() => setClipUrl(null), 20_000)
     })
     return () => {
       off()
       if (hide) clearTimeout(hide)
     }
-  }, [])
+  }, [load])
 
   // trocar a pasta de destino muda o que conta como "já baixada"
   useEffect(() => {
