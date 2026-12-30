@@ -500,13 +500,14 @@ export function SettingsDialog({ initialTab = 'files', onClose }: { initialTab?:
   if (!settings) return null
 
   const missing = deps.filter((d) => !d.installed).length
+  const stuck = deps.some((d) => d.unresponsive)
   const activeAutomations = AUTOMATIONS.filter((a) => settings[a.key]).length
   const badges: Record<SettingsTab, ReactNode> = {
     files: null,
     network: <span className="text-white/40">{PROFILES[settings.antiBlock]?.label}</span>,
     automation: <span className="text-white/40">{activeAutomations} {activeAutomations === 1 ? 'ativa' : 'ativas'}</span>,
     advanced: null,
-    deps: deps.length === 0 ? null : missing ? <span className="text-rose-300">faltam {missing}</span> : <span className="text-emerald-400">ok</span>
+    deps: deps.length === 0 ? null : missing ? <span className="text-rose-300">faltam {missing}</span> : stuck ? <span className="text-amber-300">sem resposta</span> : <span className="text-emerald-400">ok</span>
   }
   const props = { settings, save }
 

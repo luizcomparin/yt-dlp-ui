@@ -18,6 +18,7 @@ export function Sidebar({ openSettings }: { openSettings(tab?: SettingsTab): voi
   if (!settings) return null
 
   const missing = deps.filter((d) => !d.installed)
+  const stuck = deps.filter((d) => d.unresponsive)
   const mode = NUMBER_MODES.find((m) => m.value === settings.numberMode) ?? NUMBER_MODES[0]
   const ext = defaultExt(settings)
   const pickFolder = async (): Promise<void> => {
@@ -107,16 +108,18 @@ export function Sidebar({ openSettings }: { openSettings(tab?: SettingsTab): voi
 
       {/* status das dependências */}
       <div className="flex items-center gap-2 border-t border-white/10 px-4 py-2.5 text-[11px]">
-        <span className={`size-1.5 shrink-0 rounded-full ${depsLoading ? 'bg-white/30' : missing.length ? 'bg-rose-500' : 'bg-emerald-500'}`} />
-        <span className={`min-w-0 flex-1 ${missing.length ? 'text-rose-300' : 'text-white/55'}`}>
+        <span className={`size-1.5 shrink-0 rounded-full ${depsLoading ? 'bg-white/30' : missing.length ? 'bg-rose-500' : stuck.length ? 'bg-amber-400' : 'bg-emerald-500'}`} />
+        <span className={`min-w-0 flex-1 ${missing.length ? 'text-rose-300' : stuck.length ? 'text-amber-300' : 'text-white/55'}`}>
           {depsLoading
             ? 'verificando dependências…'
             : missing.length
               ? `faltando: ${missing.map((d) => d.name).join(', ')}`
-              : `${deps.map((d) => d.name).join(' · ')} prontos`}
+              : stuck.length
+                ? `sem resposta: ${stuck.map((d) => d.name).join(', ')}`
+                : `${deps.map((d) => d.name).join(' · ')} prontos`}
         </span>
         <button className="shrink-0 text-blue-400 underline-offset-2 hover:underline" onClick={() => openSettings('deps')}>
-          {missing.length ? 'instalar' : 'gerenciar'}
+          {missing.length ? 'instalar' : stuck.length ? 'ver' : 'gerenciar'}
         </button>
       </div>
     </div>

@@ -49,7 +49,8 @@ export default function App() {
   const unseenErrors = useErrors((s) => s.unseen)
   const failedJobs = counts?.error ?? 0
 
-  const missingDeps = deps.some((d) => d.name !== 'deno' && !d.installed)
+  /** Falta algo obrigatório, ou está instalado e não responde: abre a aba Dependências, que explica. */
+  const missingDeps = deps.some((d) => d.name !== 'deno' && (!d.installed || d.unresponsive))
 
   useEffect(() => {
     void window.api.getAppInfo().then(setInfo)

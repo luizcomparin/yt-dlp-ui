@@ -38,11 +38,11 @@ export function DepsPanel() {
         const busy = p && (p.phase === 'downloading' || p.phase === 'extracting')
         return (
           <div key={d.name} className="flex items-start gap-3 border-b border-white/6 py-3.5 last:border-0">
-            <span className={`mt-1.5 size-2 shrink-0 rounded-full ${d.installed ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+            <span className={`mt-1.5 size-2 shrink-0 rounded-full ${d.unresponsive ? 'bg-amber-400' : d.installed ? 'bg-emerald-500' : 'bg-rose-500'}`} />
             <div className="min-w-0 flex-1 text-xs">
               <div className="flex min-w-0 items-baseline gap-2">
                 <span className="shrink-0 text-[13px] font-semibold text-white/90">{d.name}</span>
-                <span className="truncate text-white/50" title={d.version ?? ''}>{d.version ?? 'não encontrado'}</span>
+                <span className="truncate text-white/50" title={d.version ?? ''}>{d.version ?? (d.unresponsive ? 'instalado, mas não respondeu' : 'não encontrado')}</span>
               </div>
               {d.path && (
                 <div className="mt-0.5 truncate font-mono text-[11px] text-white/35" title={d.path}>
@@ -50,7 +50,7 @@ export function DepsPanel() {
                   {d.path}
                 </div>
               )}
-              {d.error && <div className="mt-0.5 text-rose-400">{d.error}</div>}
+              {d.error && <div className={`mt-0.5 ${d.unresponsive ? 'text-amber-300' : 'text-rose-400'}`}>{d.error}</div>}
               {busy && (
                 <div className="mt-0.5 text-blue-300">
                   {p.phase === 'extracting' ? 'extraindo…' : `baixando ${formatBytes(p.received)}${p.total ? ` / ${formatBytes(p.total)}` : ''}`}

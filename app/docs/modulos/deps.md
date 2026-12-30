@@ -50,5 +50,10 @@ Localizar, verificar (versão), baixar e atualizar os binários externos: **yt-d
 
 ## Erros e casos de borda
 - Instalação automática só no Windows.
+- **Não respondeu em 20 s** (`unresponsive`): conta como instalado, em âmbar ("instalado, mas não respondeu"), sem oferecer "Instalar tudo". `hangReason` testa o WMI do Windows: o yt-dlp o consulta ao iniciar, e com o serviço travado ele nunca começa (visto em 2026-12-30). Nesse caso a mensagem manda reiniciar o Windows, porque reinstalar não resolve.
+- **Executável em uso ao instalar** (`EPERM`/`EBUSY`): `replaceExe` encerra as cópias dele cujo processo pai não existe mais (sobras) e tenta de novo. As que têm dono, como um download em andamento, não são tocadas: o erro pede para pausar.
 - Se `--version` falhar, o status vem com `installed: false` e `error` (ex.: binário corrompido).
 - Testado: instalação de yt-dlp e deno pelo app. **A instalação do ffmpeg não foi testada**, porque a máquina de desenvolvimento usa o do WinGet. O caminho de código é o mesmo do deno (zip), só que move dois arquivos.
+
+## Testes
+`deps.test.ts`: programa que não responde, com e sem o WMI travado; instalar com o executável preso por uma sobra e por um processo com dono (processos de verdade).

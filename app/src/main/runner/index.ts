@@ -1,5 +1,6 @@
 import { spawn, execFile } from 'node:child_process'
 import { LineSplitter } from './lines'
+import { endProcesses, listProcesses, treeOf } from './processes'
 
 export interface RunOptions {
   cwd?: string
@@ -67,41 +68,52 @@ export function run(bin: string, args: string[], opts: RunOptions = {}): RunHand
   }
 }
 
+/** O taskkill já travou nesta sessão: não espera por ele de novo. */
+let taskkillHangs = false
+
 /**
  * Mata um processo e todos os descendentes.
  * No Windows, matar só o pai deixa filhos órfãos (ex.: ffmpeg continua rodando),
- * por isso usamos `taskkill /T /F`.
+ * por isso usamos `taskkill /T /F`. Ele depende do WMI: se não responder, a árvore é encerrada sem ele.
  */
-export function killTree(pid: number): Promise<void> {
-  return new Promise((resolve) => {
-    if (process.platform === 'win32') {
-      execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => resolve())
-    } else {
-      try {
-        process.kill(pid, 'SIGKILL')
-      } catch {
-        // já terminou
-      }
-      resolve()
-    }
-  })
+export async function killTree(pid: number): Promise<void> {
+  if (process.platform !== 'win32') return endProcesses([pid])
+  if (!taskkillHangs) {
+    taskkillHangs = await new Promise<boolean>((resolve) => {
+      execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 5000 }, (e) => resolve(!!e?.killed))
+    })
+    if (!taskkillHangs) return
+  }
+  const tree = treeOf(await listProcesses(), pid)
+  endProcesses(tree.length ? tree : [pid])
 }
 
-/** Executa e devolve a saída completa (para comandos curtos como `--version`). */
+/** Executa e devolve a saída completa (para comandos curtos como `--version`). No tempo limite, encerra a árvore toda. */
 export function execCapture(
   bin: string,
   args: string[],
   timeoutMs = 20000
-): Promise<{ code: number | null; stdout: string; stderr: string }> {
+): Promise<{ code: number | null; stdout: string; stderr: string; timedOut: boolean }> {
   return new Promise((resolve) => {
-    execFile(
+    let timedOut = false
+    const child = execFile(
       bin,
       args,
-      { env: childEnv(), windowsHide: true, timeout: timeoutMs, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 },
+      { env: childEnv(), windowsHide: true, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 },
       (error, stdout, stderr) => {
+        clearTimeout(timer)
         const code = error ? (typeof error.code === 'number' ? error.code : null) : 0
-        resolve({ code, stdout, stderr })
+        resolve({ code: timedOut ? null : code, stdout, stderr, timedOut })
       }
     )
+    const timer = setTimeout(() => {
+      timedOut = true
+      if (child.pid === undefined) return
+      void killTree(child.pid).then(() => {
+        // um filho que sobrasse manteria a saída aberta, e a resposta nunca viria
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+      })
+    }, timeoutMs)
   })
 }
