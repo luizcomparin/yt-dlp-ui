@@ -4,6 +4,7 @@
 
 <p align="center">
   App desktop para baixar playlists de música do YouTube na melhor qualidade de áudio, com capa embutida.<br>
+  Também baixa vídeos do YouTube, do Instagram e do Facebook.<br>
   Uma interface para o <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> e o <a href="https://ffmpeg.org/">ffmpeg</a>. Gratuito e de código aberto.
 </p>
 
@@ -19,10 +20,12 @@
 
 - Áudio na melhor qualidade (opus/m4a original, sem recodificar) ou no formato escolhido.
 - Vídeo em MP4 ou MKV, com qualidade máxima configurável; formato escolhido por faixa (vídeo, áudio original ou dublado) ou aplicado às selecionadas.
-- Posts e reels públicos do Instagram (um vídeo por post) e vídeos e reels públicos do Facebook: cole o link como faria com um do YouTube.
+- Posts e reels públicos do Instagram (um vídeo por post) e vídeos e reels públicos do Facebook, inclusive links de compartilhamento: cole o link como faria com um do YouTube.
 - Capa embutida (com opção de recorte quadrado) e título do vídeo no nome do arquivo.
 - Lista a playlist com duração, tamanho e disponibilidade; ordena, filtra e seleciona faixas.
-- Fila com pausar/retomar, downloads paralelos e erros que não travam o resto (log exportável em CSV), separada por status.
+- Vários links na mesma lista, com opção de adicionar automaticamente os que você copia; os que falham ficam listados para tentar de novo.
+- Fila com pausar/retomar, downloads paralelos e erros que não travam o resto (log exportável em CSV), separada por status. Dá para trocar o formato de um item sem perder a posição e esvaziar a fila de uma vez.
+- Baixar de novo em outra qualidade: a lista mostra em que formato você já tem cada faixa.
 - Sincronizar playlist: baixa só as faixas novas.
 - CD / MP3: converte cópias das músicas baixadas (ou de qualquer pasta) para gravar CD de MP3 (320 kbps) ou CD de áudio (WAV + `.cue` com CD-Text), já divididas por disco, com volume uniforme opcional.
 - Extras: `.m3u`, monitor da área de transferência, aviso de duplicadas, notificações, cookies do navegador, console para comandos avançados.
@@ -129,7 +132,7 @@ A documentação técnica (arquitetura, módulos, decisões) está em [app/docs/
 
 ## Uso responsável
 
-Use o app apenas com conteúdo que você tem direito de baixar, respeitando os termos do YouTube e a legislação de direitos autorais. O app não hospeda nem distribui conteúdo.
+Use o app apenas com conteúdo que você tem direito de baixar, respeitando os termos de cada site e a legislação de direitos autorais. O app não hospeda nem distribui conteúdo.
 
 ## Licença
 
