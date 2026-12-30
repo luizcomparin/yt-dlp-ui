@@ -5,10 +5,10 @@ import { broadcast } from '../events'
 import { getSettings } from '../settings/store'
 
 // Monitor da área de transferência (R11): quando um link do YouTube, do Instagram ou do Facebook é copiado, avisa a UI.
-// Polling leve (1 s) — o Electron não tem evento de mudança do clipboard.
+// Polling leve (4x por segundo: links copiados em sequência rápida não se perdem) — o Electron não tem evento de mudança do clipboard.
 // No Electron 45, clipboard.readText() é assíncrono.
 
-const POLL_MS = 1000
+const POLL_MS = 250
 const YT = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?|playlist\?|shorts\/|live\/)|youtu\.be\/)\S+$/i
 
 let timer: NodeJS.Timeout | null = null

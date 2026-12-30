@@ -69,6 +69,8 @@ export const rateLimitMessage = (site: Site): string =>
 
 export const RATE_LIMIT_MESSAGE = rateLimitMessage('youtube')
 
+export const isRateLimit = (raw: string | null): boolean => !!raw && classifyError(splitVideoError(raw).message).kind === 'rate-limit'
+
 /** Mensagem curta para a falha ao carregar um link; o texto bruto do yt-dlp vai à parte, nos detalhes técnicos. */
 export function loadErrorMessage(raw: string | null, site: Site = 'youtube'): string {
   if (!raw) return 'Nenhum vídeo encontrado nesse link.'

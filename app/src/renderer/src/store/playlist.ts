@@ -3,7 +3,7 @@ import type { MediaKind, PlaylistEvent, PlaylistInfo, Track } from '@shared/ipc'
 import { choiceKind, mediaKey } from '@shared/media'
 import { CUSTOM_SORT_ID, isUnavailable, moveToPosition, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
 import { nameKey } from '@shared/duplicates'
-import { fileTitle } from '@shared/sites'
+import { fileTitle, siteOfUrl, type Site } from '@shared/sites'
 import { dropRows, rebuildOrder, reindex, summarize, withoutRows, type Source } from '@renderer/lib/sources'
 import { savedCustomOrder, savedSelection } from './session'
 import { mediaDefaultsOf, useSettings } from './settings'
@@ -21,6 +21,16 @@ interface PendingLoad {
   cacheOnly?: boolean
 }
 
+/** Link que não carregou; fica na tela até tentar de novo ou dispensar. */
+export interface FailedLoad {
+  url: string
+  refresh: boolean
+  title: string | null
+  message: string
+  /** Texto bruto do yt-dlp. */
+  detail?: string
+}
+
 interface PlaylistState {
   loadId: string | null
   /**
@@ -36,15 +46,20 @@ interface PlaylistState {
   loadingUrl: string | null
   loadingRefresh: boolean
   pending: PendingLoad[]
+  failed: FailedLoad[]
+  /**
+   * Sites que bloquearam temporariamente (429), com o texto para a UI. Os links deles ficam em `pending`
+   * sem consultar o site (insistir prolonga o bloqueio) até "tentar de novo" ou um Carregar à mão.
+   */
+  blocked: Partial<Record<Site, string>>
   tracks: Record<string, Track>
   /** rowIds (vídeo original de cada linha): fonte por fonte, cada uma na ordem da playlist. */
   order: string[]
-  status: 'idle' | 'listing' | 'enriching' | 'ready' | 'error'
+  status: 'idle' | 'listing' | 'enriching' | 'ready'
   enrich: { done: number; total: number } | null
   warnings: string[]
-  /** Texto técnico (bruto do yt-dlp): erro original e avisos. Fica recolhido na UI. */
+  /** Texto técnico (bruto do yt-dlp) dos avisos. Fica recolhido na UI. */
   details: string[]
-  error: string | null
 
   // ---- visão (fase 3) ----
   /** id de SORT_PRESETS (R4). Também define a ordem de download. */
@@ -74,12 +89,19 @@ interface PlaylistState {
   /** Baixadas pelo app em outra pasta (`mediaKey` → pasta). */
   elsewhere: Record<string, string>
 
-  /** Adiciona o link à lista (ou atualiza, se já estiver nela). Com outro carregando, entra na espera. */
-  load(url: string, refresh?: boolean): Promise<void>
+  /**
+   * Adiciona o link à lista (ou atualiza, se já estiver nela). Com outro carregando, entra na espera.
+   * `auto`: link copiado, sem clique; respeita o bloqueio do site em vez de tentar de novo.
+   */
+  load(url: string, refresh?: boolean, auto?: boolean): Promise<void>
   /** Restaura a sessão: carrega os links em sequência, só do cache, sem limpar busca/ordem restauradas. */
   restore(urls: string[]): void
   /** Recarrega todas as fontes ignorando o cache. */
   refreshAll(): void
+  /** Tenta de novo os links que falharam e os segurados por bloqueio. */
+  retryFailed(): void
+  /** Descarta os links que falharam e os segurados por bloqueio. */
+  dismissFailed(): void
   /**
    * Busca os formatos de vídeo das faixas do cache antigo (enriquecidas antes de o app guardar vídeo).
    * Recarrega só os links com faixas assim; com o tipo Vídeo nas configurações, o main enriquece só elas.
@@ -151,37 +173,67 @@ export const playlistIdOf = (s: Pick<PlaylistState, 'sources' | 'rowSource'>, ro
 
 const withSources = (sources: Source[]): Pick<PlaylistState, 'sources' | 'playlist'> => ({ sources, playlist: summarize(sources) })
 
+/** Link em espera porque o site bloqueou. O que já está na lista e só precisa do cache pode seguir. */
+export const isHeld = (s: Pick<PlaylistState, 'blocked' | 'sources'>, p: PendingLoad): boolean =>
+  !!s.blocked[siteOfUrl(p.url)] && !(p.cacheOnly && s.sources.some((x) => x.url === p.url && x.playlist))
+
+/** Retomada automática de enriquecimento: dá a vez aos links pedidos pelo usuário. */
+const isResume = (p: PendingLoad): boolean => p.quiet && !p.cacheOnly
+
+const addFailed = (s: PlaylistState, f: FailedLoad): Pick<PlaylistState, 'failed'> => ({ failed: [...s.failed.filter((x) => x.url !== f.url), f] })
+
 /** Carregamentos cancelados/encerrados: eventos atrasados deles são ignorados. */
 const dead = new Set<string>()
 
 export const usePlaylist = create<PlaylistState>((set, get) => {
+  /** Parando o enriquecimento atual para dar a vez a outro link: quem chegar agora só entra na espera. */
+  let interrupting = false
+  /** Número do último carregamento iniciado. */
+  let startSeq = 0
+
   /** Tira a fonte da lista se ela não trouxe nenhuma faixa (erro ou parada antes de listar). */
   const dropIfEmpty = (s: PlaylistState, url: string | null): Partial<PlaylistState> =>
     url && !Object.values(s.rowSource).includes(url) ? withSources(s.sources.filter((x) => x.url !== url)) : {}
 
+  /** Começa o próximo link da espera, se nada estiver carregando. Único lugar que inicia carregamentos. */
+  const pump = (chained = false): void => {
+    const s = get()
+    if (s.loadingUrl || interrupting) return
+    const next = s.pending.find((p) => !isHeld(s, p))
+    if (!next) {
+      set({ status: s.order.length ? 'ready' : 'idle' })
+      return
+    }
+    set({ pending: s.pending.filter((p) => p !== next) })
+    void start(next, chained)
+  }
+
   /** Encerra o carregamento atual (terminou, falhou ou foi parado) e começa o próximo da espera. */
-  const finish = (patch: Partial<PlaylistState>): void => {
+  const finish = (patch: Partial<PlaylistState> = {}): void => {
     const { loadId } = get()
     if (loadId) dead.add(loadId)
     set((s) => ({ ...dropIfEmpty(s, s.loadingUrl), loadId: null, loadingUrl: null, enrich: null, ...patch }))
-    const [next, ...rest] = get().pending
-    if (next) {
-      set({ pending: rest })
-      void start(next, true)
-    } else if (get().status !== 'error') {
-      set((s) => ({ status: s.order.length ? 'ready' : 'idle' }))
-    }
+    pump(true)
   }
 
   const stopCurrent = async (): Promise<void> => {
     const { loadId } = get()
+    const seq = startSeq
     if (loadId) dead.add(loadId)
     await window.api.playlist.cancel()
+    if (seq !== startSeq) return // outro carregamento já começou enquanto este era parado
     set((s) => ({ ...dropIfEmpty(s, s.loadingUrl), loadId: null, loadingUrl: null, enrich: null }))
+  }
+
+  /** Acrescenta à espera os links que ainda não estão nela. */
+  const enqueue = (loads: PendingLoad[]): void => {
+    set((s) => ({ pending: [...s.pending, ...loads.filter((l) => !s.pending.some((p) => p.url === l.url))] }))
+    pump()
   }
 
   /** `chained` = veio da espera: mantém avisos/erros dos links anteriores na tela. */
   const start = async ({ url, refresh, quiet, cacheOnly }: PendingLoad, chained = false): Promise<void> => {
+    startSeq++
     const s = get()
     const existing = s.sources.some((x) => x.url === url)
     const first = s.sources.length === 0
@@ -189,7 +241,8 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     const saved = existing ? null : savedSelection(url)
     set({
       loadingUrl: url, loadingRefresh: refresh, status: 'listing', enrich: null, loadId: null,
-      ...(chained ? {} : { warnings: [], details: [], error: null }),
+      failed: s.failed.filter((f) => f.url !== url),
+      ...(chained ? {} : { warnings: [], details: [] }),
       ...(existing
         ? {}
         : {
@@ -218,7 +271,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
       // eventos podem ter chegado antes do invoke retornar: adota o loadId deles se já existir
       if (!get().loadId) set({ loadId })
     } catch (e) {
-      if (get().loadingUrl === url) finish({ status: 'error', error: cleanError(e) })
+      if (get().loadingUrl === url) finish(addFailed(get(), { url, refresh, title: null, message: cleanError(e) }))
     }
   }
 
@@ -230,13 +283,14 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
   loadingUrl: null,
   loadingRefresh: false,
   pending: [],
+  failed: [],
+  blocked: {},
   tracks: {},
   order: [],
   status: 'idle',
   enrich: null,
   warnings: [],
   details: [],
-  error: null,
   sortId: SORT_PRESETS[0].id,
   customOrder: null,
   filterText: '',
@@ -250,49 +304,64 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
   elsewhere: {},
   replacing: null,
 
-  load: async (url, refresh = false) => {
+  load: async (url, refresh = false, auto = false) => {
+    if (get().loadingUrl === url) return
+    if (auto && get().pending.some((p) => p.url === url)) return
+    const item: PendingLoad = { url, refresh, quiet: false }
+    set((s) => {
+      const { [siteOfUrl(url)]: _, ...others } = s.blocked
+      const pending = s.pending.filter((p) => p.url !== url)
+      // entra depois dos links pedidos antes e na frente das retomadas de enriquecimento
+      const at = pending.findIndex(isResume)
+      return {
+        pending: at < 0 ? [...pending, item] : [...pending.slice(0, at), item, ...pending.slice(at)],
+        failed: s.failed.filter((f) => f.url !== url),
+        ...(auto ? {} : { blocked: others }) // pedido à mão: tenta mesmo com o site bloqueado
+      }
+    })
     const s = get()
-    if (!s.loadingUrl) return start({ url, refresh, quiet: false })
-    if (s.loadingUrl === url || s.pending.some((p) => p.url === url)) return
-    if (s.status !== 'enriching') {
-      // listando outro link (rápido): espera a vez
-      set({ pending: [...s.pending, { url, refresh, quiet: false }] })
-      return
+    if (s.loadingUrl && s.status === 'enriching' && !interrupting && !isHeld(s, item)) {
+      // o enriquecimento pode demorar: interrompe, carrega o novo e depois retoma (só o que falta)
+      const resume: PendingLoad = { url: s.loadingUrl, refresh: false, quiet: true }
+      const at = s.pending.findIndex(isResume)
+      set({ pending: at < 0 ? [...s.pending, resume] : [...s.pending.slice(0, at), resume, ...s.pending.slice(at)] })
+      interrupting = true
+      try {
+        await stopCurrent()
+      } finally {
+        interrupting = false
+      }
     }
-    // o enriquecimento pode demorar: interrompe, carrega o novo e depois retoma (só o que falta)
-    const resume: PendingLoad = { url: s.loadingUrl, refresh: false, quiet: true }
-    await stopCurrent()
-    set((st) => ({ pending: [resume, ...st.pending] }))
-    await start({ url, refresh, quiet: false })
+    pump()
   },
 
   restore: (urls) => {
-    const [first, ...rest] = urls
-    if (!first) return
     // só do cache: abrir o app não consulta o YouTube (evita bloqueio); "Carregar"/"atualizar tudo" atualizam
-    set({ pending: rest.map((url) => ({ url, refresh: false, quiet: true, cacheOnly: true })) })
-    void start({ url: first, refresh: false, quiet: true, cacheOnly: true })
+    enqueue(urls.map((url) => ({ url, refresh: false, quiet: true, cacheOnly: true })))
   },
 
   refreshAll: () => {
-    const [first, ...rest] = get().sources.map((x) => ({ url: x.url, refresh: true, quiet: true }))
-    if (!first || get().loadingUrl) return
-    set({ pending: rest })
-    void start(first)
+    const { sources, loadingUrl } = get()
+    if (!sources.length || loadingUrl) return
+    const loads = sources.map((x) => ({ url: x.url, refresh: true, quiet: true }))
+    set((s) => ({ blocked: {}, pending: [...loads, ...s.pending.filter((p) => !loads.some((l) => l.url === p.url))] }))
+    pump()
   },
+
+  retryFailed: () => {
+    set({ blocked: {} })
+    const loads = get().failed.map((f) => ({ url: f.url, refresh: f.refresh, quiet: true }))
+    set({ failed: [] })
+    enqueue(loads)
+  },
+
+  dismissFailed: () => set((s) => ({ failed: [], pending: s.pending.filter((p) => !isHeld(s, p)) })),
 
   fetchVideoInfo: () => {
     const s = get()
     const urls = [...new Set(Object.values(s.tracks).filter(missingVideoInfo).map((t) => s.rowSource[t.rowId]).filter(Boolean))]
-    const loads = urls.filter((url) => url !== s.loadingUrl && !s.pending.some((p) => p.url === url)).map((url) => ({ url, refresh: false, quiet: true }))
-    if (!loads.length) return
-    if (s.loadingUrl) {
-      set({ pending: [...s.pending, ...loads] })
-      return
-    }
-    const [first, ...rest] = loads
-    set({ pending: [...s.pending, ...rest] })
-    void start(first)
+    const loads = urls.filter((url) => url !== s.loadingUrl).map((url) => ({ url, refresh: false, quiet: true }))
+    if (loads.length) enqueue(loads)
   },
 
   cancel: async () => {
@@ -313,16 +382,16 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
         removed: Object.fromEntries(Object.entries(s.removed).filter(([, u]) => u !== url))
       }
     })
-    if (!get().loadingUrl) finish(get().sources.length ? {} : { status: 'idle', error: null, warnings: [], details: [] })
+    if (!get().loadingUrl) finish(get().sources.length ? {} : { warnings: [], details: [] })
   },
 
   clear: async () => {
-    set({ pending: [] })
+    set({ pending: [], failed: [] })
     if (get().loadingUrl) await stopCurrent()
     set((s) => ({
       ...withSources([]),
       rowSource: {}, tracks: {}, order: [], selected: {}, formatOverride: {}, removed: {}, customOrder: null, lastClicked: null,
-      status: 'idle', enrich: null, warnings: [], details: [], error: null, filterText: '',
+      status: 'idle', enrich: null, warnings: [], details: [], filterText: '',
       ...(s.sortId === CUSTOM_SORT_ID ? { sortId: SORT_PRESETS[0].id } : {})
     }))
   },
@@ -347,17 +416,7 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     set({ removed: {} })
     // recarregar do cache traz as faixas de volta, na posição delas na playlist
     // (o link que está carregando agora também entra na espera: o carregamento atual já filtrou as excluídas)
-    const loads = urls
-      .filter((url) => !s.pending.some((p) => p.url === url))
-      .map((url) => ({ url, refresh: false, quiet: true, cacheOnly: true }))
-    if (!loads.length) return
-    if (s.loadingUrl) {
-      set({ pending: [...s.pending, ...loads] })
-      return
-    }
-    const [first, ...rest] = loads
-    set({ pending: [...s.pending, ...rest] })
-    void start(first)
+    if (urls.length) enqueue(urls.map((url) => ({ url, refresh: false, quiet: true, cacheOnly: true })))
   },
 
   applyEvent: (e) => {
@@ -365,10 +424,19 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
     // ignora eventos de carregamentos antigos (parados/encerrados)
     if (dead.has(e.loadId) || !s0.loadingUrl || (s0.loadId && e.loadId !== s0.loadId)) return
     if (e.type === 'enriched' || e.type === 'error') dead.add(e.loadId) // o invoke pode ainda não ter retornado
-    if (e.type === 'enriched') return finish({})
+    if (e.type === 'enriched') return finish()
     if (e.type === 'error') {
-      const label = s0.sources.length > 1 ? `${s0.sources.find((x) => x.url === s0.loadingUrl)?.playlist?.title ?? s0.loadingUrl}: ` : ''
-      return finish({ status: 'error', error: label + e.message, ...(e.detail ? { details: [...s0.details, e.detail] } : {}) })
+      const { loadingUrl: url, loadingRefresh: refresh } = s0
+      if (e.rateLimited) {
+        // bloqueio: o link volta para o começo da espera, junto com os outros do mesmo site
+        return finish({
+          blocked: { ...s0.blocked, [siteOfUrl(url)]: e.message },
+          pending: [{ url, refresh, quiet: false }, ...s0.pending.filter((p) => p.url !== url)],
+          ...(e.detail ? { details: [...s0.details, e.detail] } : {})
+        })
+      }
+      const title = s0.sources.find((x) => x.url === url)?.playlist?.title ?? null
+      return finish(addFailed(s0, { url, refresh, title, message: e.message, detail: e.detail }))
     }
     set((s) => {
       const base = s.loadId ? {} : { loadId: e.loadId }
@@ -420,7 +488,11 @@ export const usePlaylist = create<PlaylistState>((set, get) => {
         case 'enrich-progress':
           return { ...base, enrich: { done: e.done, total: e.total }, status: 'enriching' }
         case 'warning':
-          return e.technical ? { ...base, details: [...s.details, e.message] } : { ...base, warnings: [...s.warnings, e.message] }
+          return {
+            ...base,
+            ...(e.technical ? { details: [...s.details, e.message] } : { warnings: [...s.warnings, e.message] }),
+            ...(e.rateLimited ? { blocked: { ...s.blocked, [siteOfUrl(src)]: e.message } } : {})
+          }
       }
     })
   },

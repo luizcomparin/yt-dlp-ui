@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { EnqueueDownload } from '@shared/ipc'
 import { AVAILABILITY_FILTERS, CUSTOM_SORT_ID, CUSTOM_SORT_LABEL, isUnavailable, matchesAvailability, numberPrefix, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
-import { alreadyInFolder, fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
+import { isHeld, alreadyInFolder, fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
+import { LoadIssues } from './LoadIssues'
 import { mediaDefaultsOf, useMediaDefaults, useSettings } from '@renderer/store/settings'
 import { AUDIO_PREF_LABEL, choiceKind, mediaKey, parseRule, planDownload, ruleChoice, ruleLabel, VIDEO_QUALITIES } from '@shared/media'
 import { useQueue } from '@renderer/store/queue'
@@ -49,14 +50,14 @@ export function PlaylistView() {
   const status = usePlaylist((s) => s.status)
   const enrich = usePlaylist((s) => s.enrich)
   const warnings = usePlaylist((s) => s.warnings)
-  const error = usePlaylist((s) => s.error)
+  const hasIssues = usePlaylist((s) => s.failed.length > 0 || s.pending.some((p) => isHeld(s, p)))
   const details = usePlaylist((s) => s.details)
   // indicadores só depois de ~300 ms: restaurar do cache é instantâneo e não deve piscar nada
   const showSpinner = useDelayed(usePlaylist((s) => !!s.loadingUrl))
   const showSkeleton = useDelayed(status === 'listing')
   const sources = usePlaylist((s) => s.sources)
   const loadingUrl = usePlaylist((s) => s.loadingUrl)
-  const pendingCount = usePlaylist((s) => s.pending.length)
+  const pendingCount = usePlaylist((s) => s.pending.filter((p) => !isHeld(s, p)).length)
   const sortId = usePlaylist((s) => s.sortId)
   const hasCustomOrder = usePlaylist((s) => !!s.customOrder)
   const filterText = usePlaylist((s) => s.filterText)
@@ -219,23 +220,23 @@ export function PlaylistView() {
     setTimeout(() => setNotice(null), 8000)
   }
 
+  if (status === 'idle' && hasIssues) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        <div className="w-full max-w-lg rounded-lg border border-white/10 bg-white/3 p-4">
+          <LoadIssues />
+          <TechDetails details={details} />
+        </div>
+      </div>
+    )
+  }
+
   if (status === 'idle') {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
         <Icon name="link" size={28} className="text-white/15" />
         <div className="text-sm text-white/60">Cole o link de uma playlist ou vídeo e clique em Carregar.</div>
         <div className="text-xs text-white/35">Cada link carregado é somado à lista.</div>
-      </div>
-    )
-  }
-
-  if (status === 'error' && order.length === 0) {
-    return (
-      <div className="flex h-full items-center justify-center p-6">
-        <div className="max-w-lg rounded-lg border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
-          {error}
-          <TechDetails details={details} />
-        </div>
       </div>
     )
   }
@@ -311,7 +312,7 @@ export function PlaylistView() {
             <div className="h-full bg-blue-500 transition-[width]" style={{ width: `${(enrich.done / Math.max(1, enrich.total)) * 100}%` }} />
           </div>
         )}
-        {error && <div className="mt-2 text-xs text-rose-400">{error}</div>}
+        {hasIssues && <div className="mt-2"><LoadIssues /></div>}
         {warnings.map((w, i) => (
           <div key={i} className="mt-1 text-xs text-amber-300/80">⚠ {w}</div>
         ))}

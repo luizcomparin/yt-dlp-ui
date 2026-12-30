@@ -34,18 +34,20 @@ Carregar um link **soma** as faixas dele à lista, em vez de trocar ([ADR 0006](
 | Link que já está na lista | Atualiza só as faixas dele, no mesmo lugar (seleção e formatos mantidos) |
 | Outro link do mesmo conteúdo (ex.: `watch?v=…&list=X` e `playlist?list=X`) | Vira atualização da fonte que já está na lista |
 | Carregando | Spinner no cabeçalho (listagem e busca de detalhes). Enquanto o link é **listado**, linhas de skeleton com brilho (shimmer) no fim da tabela: 6 com a lista vazia, 1 com faixas já na lista. Os dois só aparecem após ~300 ms (`useDelayed`), para não piscar ao restaurar do cache; com "reduzir movimento" do sistema, ficam parados |
-| Erros e avisos | Texto curto visível; o texto bruto do yt-dlp fica em "detalhes técnicos (N)", recolhido (também na tela de erro com a lista vazia) |
+| Erros e avisos | Texto curto visível; o texto bruto do yt-dlp fica em "detalhes técnicos (N)", recolhido (também com a lista vazia) |
+| Link que falhou | Fica listado no painel de falhas (`LoadIssues`), com o motivo, até "Tentar de novo" ou "Dispensar". Vários links que falham aparecem todos |
+| Site bloqueou (429) | O app para de consultar **esse site** no primeiro bloqueio: o link e os próximos dele ficam "em espera" no mesmo painel, e os de outros sites seguem. "Tentar de novo", "atualizar tudo" ou um Carregar à mão liberam uma nova tentativa; link copiado automaticamente, não |
 | Mesmo vídeo em dois links | Aparece uma vez, na posição do 1º link. Se todas as faixas de um link já estavam na lista, nada entra e aparece um aviso |
 | Link novo enquanto outro está **listando** | Espera a vez ("N links aguardando") |
-| Link novo enquanto outro está **buscando detalhes** | Interrompe o enriquecimento, carrega o novo e depois retoma o anterior (só o que falta) |
-| "parar" | Para o carregamento atual e descarta os que aguardavam |
+| Link novo enquanto outro está **buscando detalhes** | Interrompe o enriquecimento, carrega o novo e depois retoma o anterior (só o que falta). Links que chegam durante a interrupção entram na espera, antes da retomada |
+| "parar" | Para o carregamento atual e descarta os que aguardavam (inclusive por bloqueio) |
 | "atualizar tudo" | Recarrega todos os links ignorando o cache, um por vez |
 | "limpar lista" | Esvazia a lista (arquivos baixados e fila não mudam) |
 | 🔗 de uma faixa | Copia o link do vídeo (o efetivo, se substituída); o ícone vira ✓ por 1,5 s. Por passar por `copyText` (`lib/clipboard.ts`), não dispara o aviso "carregar link copiado" ([extras](extras.md)), que ignora o que o próprio app copiou. A tela de erros usa o mesmo helper |
 | 🗑 de uma faixa | Exclui a faixa da lista. Ver [Excluir faixas](#excluir-faixas) |
 | ~~× de um link~~ | Removido da UI junto com os chips dos links (pedido do usuário, v0.5.0). A ação `removeSource` continua no store |
 
-- **Estado** (`store/playlist.ts`): `sources` (links na ordem), `rowSource` (rowId → link de origem), `loadingUrl`, `pending` (espera). `playlist` é um **resumo** para títulos: a própria playlist, ou "A + N outras" (`summarize`).
+- **Estado** (`store/playlist.ts`): `sources` (links na ordem), `rowSource` (rowId → link de origem), `loadingUrl`, `pending` (espera), `failed` (não carregaram) e `blocked` (sites bloqueados). Só `pump` inicia carregamentos, um por vez; testes em `playlist.test.ts`. `playlist` é um **resumo** para títulos: a própria playlist, ou "A + N outras" (`summarize`).
 - **`Track.index` no renderer = posição na lista toda.** A listagem final de um link (`listed`) remonta a ordem fonte por fonte (`rebuildOrder`) e reindexa (`reindex`). Por isso "Ordem da playlist" é a ordem dos links e, dentro de cada um, a da playlist.
 - **Playlist de origem:** a fila (`playlistId` do job), "substituir" e o "#" na fila usam `playlistIdOf(state, rowId)`.
 - **Eventos atrasados** de um carregamento parado/encerrado são ignorados (conjunto `dead` de loadIds).

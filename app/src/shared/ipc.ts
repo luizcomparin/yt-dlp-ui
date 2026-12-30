@@ -395,10 +395,13 @@ export type PlaylistEvent =
   | { loadId: string; type: 'listed'; videoIds: string[] }
   | { loadId: string; type: 'enrich-progress'; done: number; total: number }
   | { loadId: string; type: 'enriched' }
-  /** `technical`: aviso bruto do yt-dlp (vai para "detalhes técnicos", recolhido). */
-  | { loadId: string; type: 'warning'; message: string; technical?: boolean }
+  /**
+   * `technical`: aviso bruto do yt-dlp (vai para "detalhes técnicos", recolhido).
+   * `rateLimited`: o site bloqueou temporariamente; a UI segura os próximos links dele.
+   */
+  | { loadId: string; type: 'warning'; message: string; technical?: boolean; rateLimited?: boolean }
   /** `message`: texto curto para a UI; `detail`: texto bruto do yt-dlp (detalhes técnicos). */
-  | { loadId: string; type: 'error'; message: string; detail?: string }
+  | { loadId: string; type: 'error'; message: string; detail?: string; rateLimited?: boolean }
 
 export interface PlaylistLoadOptions {
   /** Ignora o cache e re-enriquece todas as faixas. */
