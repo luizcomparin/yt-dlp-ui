@@ -1,6 +1,6 @@
 import { clipboard } from 'electron'
 import { IpcChannels } from '@shared/ipc'
-import { parsePostUrl } from '@shared/sites'
+import { isFacebookShareUrl, parsePostUrl } from '@shared/sites'
 import { broadcast } from '../events'
 import { getSettings } from '../settings/store'
 
@@ -18,7 +18,7 @@ let reading = false
 /** Extrai um link suportado (YouTube, post/reel do Instagram, vídeo/reel do Facebook) do texto copiado (o texto inteiro precisa ser o link). */
 export function supportedUrlFrom(text: string): string | null {
   const t = text.trim()
-  return t.length < 500 && (YT.test(t) || parsePostUrl(t)) ? t : null
+  return t.length < 500 && (YT.test(t) || parsePostUrl(t) || isFacebookShareUrl(t)) ? t : null
 }
 
 async function poll(): Promise<void> {

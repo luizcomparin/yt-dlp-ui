@@ -73,6 +73,7 @@ export function createLibrary(db: DatabaseSync) {
       ON CONFLICT(id) DO UPDATE SET url = excluded.url, title = excluded.title, channel = excluded.channel,
         count = excluded.count, is_single = excluded.is_single, fetched_at = excluded.fetched_at`),
     getPlaylist: db.prepare('SELECT * FROM playlists WHERE id = ?'),
+    playlistIdByUrl: db.prepare('SELECT id FROM playlists WHERE url = ? ORDER BY fetched_at DESC LIMIT 1'),
     // Dados da listagem flat: não sobrescreve os do enriquecimento.
     // - Título ausente ou "[Private video]" → mantém o título já conhecido.
     // - Disponibilidade: usa a da flat se for concreta (privado/removido/restrito); senão, detecta mudança:
@@ -154,6 +155,11 @@ export function createLibrary(db: DatabaseSync) {
         | { id: string; url: string; title: string; channel: string | null; count: number | null; is_single: number }
         | undefined
       return r ? { id: r.id, url: r.url, title: r.title, channel: r.channel, count: r.count, isSingleVideo: r.is_single === 1 } : null
+    },
+
+    /** Id da playlist carregada por este link exato (links de compartilhamento não trazem o id), ou null. */
+    playlistIdByUrl(url: string): string | null {
+      return (stmts.playlistIdByUrl.get(url) as { id: string } | undefined)?.id ?? null
     },
 
     upsertFlatEntry(e: FlatEntry): void {

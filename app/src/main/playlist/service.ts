@@ -5,11 +5,12 @@ import { resolveToolPaths } from '../deps'
 import { getDb } from '../db'
 import { createLibrary, type Library } from '../db/library'
 import { parseYoutubeUrl } from '../ytdlp/info'
-import { isRateLimit, loadErrorMessage, RATE_LIMIT_MESSAGE } from '../ytdlp/errors'
+import { isRateLimit, loadErrorMessage, rateLimitMessage, RATE_LIMIT_MESSAGE } from '../ytdlp/errors'
 import { listPlaylist } from './list'
 import { enrichVideos } from './enrich'
 import { extractPost, fetchThumbnail, parsePost, UNSUPPORTED_LINK } from './post'
-import { parsePostUrl, siteOfUrl } from '@shared/sites'
+import { resolveShareUrl } from './share'
+import { isFacebookShareUrl, parsePostUrl, siteOfUrl } from '@shared/sites'
 import { getSettings } from '../settings/store'
 import { antiBlockArgs, PROFILES } from '@shared/antiblock'
 import { cookieArgs } from '../ytdlp/args'
@@ -26,8 +27,7 @@ let library: Library | null = null
 const lib = (): Library => (library ??= createLibrary(getDb()))
 
 /** Id estável para o cache: o `list=` da URL, ou `video:<id>` para vídeo único. */
-function cacheKey(url: string): string | null {
-  const post = parsePostUrl(url)
+function cacheKey(url: string, post: string | null): string | null {
   if (post) return `video:${post}`
   const { listId, videoId } = parseYoutubeUrl(url)
   return listId ?? (videoId ? `video:${videoId}` : null)
@@ -41,8 +41,9 @@ export async function cancelPlaylistLoad(): Promise<void> {
 
 export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}): Promise<{ loadId: string }> {
   const site = siteOfUrl(url)
-  const post = parsePostUrl(url)
-  if (!post && site !== 'youtube') throw new Error(UNSUPPORTED_LINK[site])
+  let post = parsePostUrl(url)
+  const isShare = !post && isFacebookShareUrl(url)
+  if (!post && !isShare && site !== 'youtube') throw new Error(UNSUPPORTED_LINK[site])
   await cancelPlaylistLoad()
   const tools = await resolveToolPaths()
   const loadId = randomUUID()
@@ -76,8 +77,24 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
   }
 
   void (async () => {
+    // link de compartilhamento: descobre o vídeo pelo cache (já carregado por este link) ou abrindo o link
+    if (isShare) {
+      post = lib().playlistIdByUrl(url)?.replace(/^video:/, '') ?? null
+      if (!post) {
+        const abort = new AbortController()
+        cancelers.push(async () => abort.abort())
+        const r = await resolveShareUrl(url, abort.signal)
+        if (cancelled) return
+        if ('error' in r) {
+          send({ loadId, type: 'error', message: r.rateLimited ? rateLimitMessage(site) : r.error, detail: r.detail, rateLimited: r.rateLimited })
+          return
+        }
+        post = r.videoId
+      }
+    }
+
     // 1. cache: mostra imediatamente o que já se conhece
-    const key = cacheKey(url)
+    const key = cacheKey(url, post)
     const cached = key ? lib().getPlaylist(key) : null
     if (cached) {
       send({ loadId, type: 'info', playlist: cached })
@@ -106,7 +123,9 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
         return
       }
       const { flat, info, playlist, thumbnailUrl } = parsed
-      lib().upsertPlaylist(playlist)
+      // mantém o link de compartilhamento já gravado: é por ele que a sessão reencontra o vídeo sem abrir o link
+      const keepUrl = !isShare && cached && isFacebookShareUrl(cached.url)
+      lib().upsertPlaylist(keepUrl ? { ...playlist, url: cached.url } : playlist)
       lib().upsertFlatEntry(flat)
       lib().saveEnriched(info)
       lib().setPlaylistItems(playlist.id, [flat.id])

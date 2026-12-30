@@ -20,6 +20,9 @@ describe('supportedUrlFrom', () => {
     ['https://www.instagram.com/reel/DhYKiFOIybs/?igsh=x', true],
     ['https://www.instagram.com/usuario/', false],
     ['https://www.facebook.com/watch?v=1707975830982979', true],
+    ['https://www.facebook.com/share/r/1CjRi8rC7c/?mibextid=wwXIfr', true],
+    ['https://fb.watch/HxPu0fSyeH/', true],
+    ['https://www.facebook.com/share/p/1CjRi8rC7c/', false],
     ['https://www.facebook.com/pagina', false],
     ['texto qualquer', false]
   ])('%s → %s', (text, ok) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileTitle, parsePostUrl, postTitle, siteOf, siteOfUrl, siteTemplate, siteVideoId, watchUrl } from './sites'
+import { fileTitle, isFacebookShareUrl, parsePostUrl, postTitle, siteOf, siteOfUrl, siteTemplate, siteVideoId, watchUrl } from './sites'
 
 describe('parsePostUrl: Instagram', () => {
   it.each([
@@ -32,6 +32,8 @@ describe('parsePostUrl: Facebook', () => {
     ['https://web.facebook.com/watch/live/?v=1707975830982979', 'fb:1707975830982979'],
     ['https://pt-br.facebook.com/minha.pagina/videos/1707975830982979/', 'fb:1707975830982979'],
     ['https://www.facebook.com/pagina/videos/um-titulo/1707975830982979/', 'fb:1707975830982979'],
+    ['https://www.facebook.com/story.php?story_fbid=1720321322579856&id=100044966566880', 'fb:1720321322579856'],
+    ['https://www.facebook.com/story.php?story_fbid=pfbid02abc&id=1', null],
     ['https://www.facebook.com/watch/', null],
     ['https://www.facebook.com/pagina/videos/', null],
     ['https://www.facebook.com/pagina', null],
@@ -41,6 +43,19 @@ describe('parsePostUrl: Facebook', () => {
     ['https://l.facebook.com/reel/1707975830982979', null]
   ])('%s → %s', (url, id) => {
     expect(parsePostUrl(url)).toBe(id)
+  })
+
+  it.each([
+    ['https://www.facebook.com/share/r/1CjRi8rC7c/', true],
+    ['https://www.facebook.com/share/v/1Esai9Pphz?mibextid=wwXIfr', true],
+    ['https://m.facebook.com/share/r/1CjRi8rC7c', true],
+    ['https://fb.watch/kEHRybIW2-/', true],
+    ['https://fb.watch/', false],
+    ['https://www.facebook.com/share/p/1CjRi8rC7c/', false],
+    ['https://www.facebook.com/reel/1707975830982979', false],
+    ['https://exemplo.com/share/r/1CjRi8rC7c/', false]
+  ])('compartilhamento: %s → %s', (url, ok) => {
+    expect(isFacebookShareUrl(url)).toBe(ok)
   })
 
   it('perfil e links de compartilhamento são do Facebook, mesmo sem id', () => {
