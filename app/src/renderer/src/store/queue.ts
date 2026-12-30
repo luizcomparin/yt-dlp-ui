@@ -90,6 +90,12 @@ export async function changeFormats(rowIds: string[], choice: string | null): Pr
   return changes.length ? window.api.queue.setFormat(changes) : 0
 }
 
+/** Muda o formato de um item pelo painel da fila; a linha dele na lista, se carregada, acompanha. */
+export async function changeJobFormat(id: string, rowId: string | null, choice: string): Promise<void> {
+  if (rowId) usePlaylist.getState().setFormatOverrides([rowId], choice)
+  await window.api.queue.setRule(id, choice)
+}
+
 /** Fila esvaziou: atualiza as marcas da pasta e, se ligado, gera o M3U da playlist carregada (R10). */
 async function onQueueDrained(): Promise<void> {
   const settings = useSettings.getState().settings

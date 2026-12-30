@@ -27,6 +27,7 @@ export const IpcChannels = {
   queueRemoveJob: 'queue:remove-job',
   queueClear: 'queue:clear',
   queueSetFormat: 'queue:set-format',
+  queueSetRule: 'queue:set-rule',
   queueClearFinished: 'queue:clear-finished',
   archiveIds: 'archive:ids',
   queueRetryFailed: 'queue:retry-failed',
@@ -654,6 +655,8 @@ export interface RendererApi {
      * Retorna quantos mudaram.
      */
     setFormat(changes: Array<{ id: string; download: EnqueueDownload }>): Promise<number>
+    /** Aplica uma regra de formato ("rule:video:1080") a um job, pelos formatos guardados do vídeo (a playlist não precisa estar carregada). */
+    setRule(id: string, choice: string): Promise<number>
     /** Troca o vídeo de um job (substituição), mantendo a posição na fila. */
     replaceJob(id: string, video: { videoId: string; url: string; title: string }): Promise<void>
     pauseAll(): Promise<void>

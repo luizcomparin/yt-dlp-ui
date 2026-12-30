@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { JobStatus, QueueJob } from '@shared/ipc'
-import { useQueue } from '@renderer/store/queue'
+import { changeJobFormat, useQueue } from '@renderer/store/queue'
 import { playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { usePersistentState } from '@renderer/lib/usePersistentState'
 import { formatBytes, formatEta } from '@renderer/lib/format'
@@ -18,8 +18,10 @@ import {
   type QueueSort,
   stickyHeader,
   UNFINISHED,
+  unfinishedJob,
   type SectionOverride
 } from '@renderer/lib/queueView'
+import { FormatRuleOptions } from './FormatRuleOptions'
 import { Icon, ui } from './ui'
 
 export const JOB_STATUS: Record<JobStatus, { label: string; cls: string }> = {
@@ -63,22 +65,42 @@ function useCountdown(until: number | null): string | null {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+/** Formato do item, como etiqueta; clicar abre as opções. Um <select> invisível por cima mantém o menu e o teclado nativos. */
+function FormatPicker({ job: j, rowId }: { job: QueueJob; rowId: string | null }) {
+  // o vídeo já tem outro item do outro tipo na fila: trocar o tipo deixaria dois iguais
+  const other = j.media === 'video' ? 'audio' : 'video'
+  const hide = useQueue((s) => (unfinishedJob(s.jobs, s.byVideo, j.videoId, [other])?.outputDir === j.outputDir ? other : null))
+  const color = j.media === 'video' ? 'bg-violet-500/15 text-violet-300 hover:bg-violet-500/25' : 'bg-white/8 text-white/60 hover:bg-white/15'
+  return (
+    <span className={`relative inline-flex shrink-0 items-center gap-0.5 rounded px-1 text-[10px] leading-4 focus-within:ring-1 focus-within:ring-blue-500 ${color}`}>
+      {j.formatLabel ?? (j.media === 'video' ? 'vídeo' : 'áudio')}
+      <Icon name="chevronRight" size={9} className="rotate-90 opacity-60" />
+      <select
+        className="absolute inset-0 w-full cursor-pointer opacity-0"
+        value=""
+        onChange={(e) => void changeJobFormat(j.id, rowId, e.target.value)}
+        aria-label={`Formato de ${j.title}`}
+        title={j.status === 'running' ? 'Trocar o formato (o download recomeça)' : 'Trocar o formato. Sem a qualidade escolhida, baixa a melhor abaixo.'}
+      >
+        <option value="" disabled hidden>Formato…</option>
+        <FormatRuleOptions hide={hide} />
+      </select>
+    </span>
+  )
+}
+
 const QueueRow = memo(function QueueRow({ id }: { id: string }) {
   const j = useQueue((s) => s.jobs[id])
   const [showDetails, setShowDetails] = useState(false)
-  // linha da lista carregada (mesmo vídeo, vindo da mesma playlist) que corresponde a este job (para "substituir" na própria fila)
-  const replaceRowId = usePlaylist((s) => {
-    if (!j || j.status !== 'error') return null
+  // linha da lista carregada (mesmo vídeo, vindo da mesma playlist) que corresponde a este job
+  const rowId = usePlaylist((s) => {
+    if (!j) return null
     for (const [rowId, t] of Object.entries(s.tracks)) if (t.videoId === j.videoId && playlistIdOf(s, rowId) === j.playlistId) return rowId
     return null
   })
   const setReplacing = usePlaylist((s) => s.setReplacing)
   // posição: a da faixa na lista carregada (se a playlist dela estiver lá); senão, a posição na fila
-  const playlistIndex = usePlaylist((s) => {
-    if (!j) return null
-    for (const [rowId, t] of Object.entries(s.tracks)) if (t.videoId === j.videoId && playlistIdOf(s, rowId) === j.playlistId) return t.index
-    return null
-  })
+  const playlistIndex = usePlaylist((s) => (rowId ? (s.tracks[rowId]?.index ?? null) : null))
   const queueRank = useQueue((s) => s.order.indexOf(id) + 1)
   if (!j) return null
   const st = JOB_STATUS[j.status]
@@ -103,9 +125,11 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
       {String(playlistIndex ?? queueRank).padStart(2, '0')}
     </span>
   )
+  const done = j.status === 'done' || j.status === 'skipped'
+  const formatPicker = !done && <FormatPicker job={j} rowId={rowId} />
   const title = (cls: string): ReactNode => (
     <span className={`min-w-0 flex-1 truncate ${cls}`} title={[j.filePath ?? j.title, j.formatLabel && `Formato: ${j.formatLabel}`].filter(Boolean).join('\n')}>
-      {j.media === 'video' && <span className="mr-1.5 rounded bg-violet-500/15 px-1 text-[10px] text-violet-300">{j.formatLabel ?? 'vídeo'}</span>}
+      {j.media === 'video' && done && <span className="mr-1.5 rounded bg-violet-500/15 px-1 text-[10px] text-violet-300">{j.formatLabel ?? 'vídeo'}</span>}
       {j.title}
     </span>
   )
@@ -139,6 +163,7 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
           <div className="flex items-center gap-2">
             {index}
             {title('font-semibold')}
+            {formatPicker}
           </div>
           <div className="mt-2 h-1 overflow-hidden rounded bg-white/10">
             <div className="h-full bg-blue-500 transition-[width]" style={{ width: `${j.postprocessor ? 100 : pct}%` }} />
@@ -168,6 +193,7 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
           <div className="flex items-center gap-2">
             {index}
             {title('font-semibold')}
+            {formatPicker}
             {removeBtn}
           </div>
           {j.error && <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-rose-300" title={j.error}>{j.error}</p>}
@@ -175,8 +201,8 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
             <button className={ui.btn} onClick={() => void window.api.queue.retryJob(id)}>
               <Icon name="retry" size={12} /> Tentar de novo
             </button>
-            {replaceRowId && (
-              <button className={ui.ghost} onClick={() => setReplacing(replaceRowId)} title="Trocar por outro vídeo mantendo a posição na fila">
+            {rowId && (
+              <button className={ui.ghost} onClick={() => setReplacing(rowId)} title="Trocar por outro vídeo mantendo a posição na fila">
                 <Icon name="swap" size={12} /> substituir
               </button>
             )}
@@ -191,7 +217,6 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
   }
 
   // na fila, pausado, concluído: uma linha só
-  const done = j.status === 'done' || j.status === 'skipped'
   return (
     <div className="group px-2.5">
       <div className="flex h-8.5 items-center gap-2 rounded-md px-2 text-xs hover:bg-white/4">
@@ -204,6 +229,7 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
         )}
         {index}
         {title(done ? 'text-white/80' : 'text-white/70')}
+        {formatPicker}
         {/* status em texto (some no hover para dar lugar às ações) */}
         {!done && <span className={`shrink-0 text-[11px] group-hover:hidden ${st.cls}`}>{label}</span>}
         {j.status === 'skipped' && <span className="shrink-0 text-[11px] text-white/35 group-hover:hidden">{label}</span>}
