@@ -53,7 +53,8 @@ A UI tem o filtro "mostrar indisponíveis (N)" e o contador. Faixas indisponíve
 `info` · `tracks` (upsert em lote) · `listed` (ordem final; remove da UI faixas do cache que saíram da playlist) · `enrich-progress` · `enriched` · `warning` · `error`.
 
 - `error`: `message` é o texto curto para a UI; `detail` é a mensagem bruta do yt-dlp.
-- `warning`: com `technical: true`, é um aviso bruto do yt-dlp. A UI guarda esses textos (e o `detail` dos erros) em `details` e mostra num bloco recolhido **"detalhes técnicos (N)"**, abaixo do erro/avisos.
+- `rateLimited: true` (em `error` e `warning`): o site bloqueou temporariamente. A UI segura os próximos links dele.
+- `warning`: com `technical: true`, é um aviso bruto do yt-dlp. A UI guarda esses textos (e o `detail` dos bloqueios) em `details` e mostra num bloco recolhido **"detalhes técnicos (N)"**, abaixo do erro/avisos.
 
 Todos levam um `loadId`, e a UI ignora eventos de carregamentos antigos.
 

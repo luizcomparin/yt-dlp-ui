@@ -5,7 +5,7 @@ import { resolveToolPaths } from '../deps'
 import { getDb } from '../db'
 import { createLibrary, type Library } from '../db/library'
 import { parseYoutubeUrl } from '../ytdlp/info'
-import { loadErrorMessage, RATE_LIMIT_MESSAGE } from '../ytdlp/errors'
+import { isRateLimit, loadErrorMessage, RATE_LIMIT_MESSAGE } from '../ytdlp/errors'
 import { listPlaylist } from './list'
 import { enrichVideos } from './enrich'
 import { extractPost, fetchThumbnail, parsePost, UNSUPPORTED_LINK } from './post'
@@ -102,7 +102,7 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
       for (const message of r.warnings) send({ loadId, type: 'warning', message, technical: true })
       const parsed = r.data && parsePost(r.data, url, site)
       if (!parsed) {
-        send({ loadId, type: 'error', message: loadErrorMessage(r.error, site), ...(r.error ? { detail: r.error } : {}) })
+        send({ loadId, type: 'error', message: loadErrorMessage(r.error, site), rateLimited: isRateLimit(r.error), ...(r.error ? { detail: r.error } : {}) })
         return
       }
       const { flat, info, playlist, thumbnailUrl } = parsed
@@ -150,7 +150,7 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
     if (cancelled || listed.cancelled) return
     if (!listed.ok || !playlist) {
       const raw = listed.error
-      send({ loadId, type: 'error', message: loadErrorMessage(raw), ...(raw ? { detail: raw } : {}) })
+      send({ loadId, type: 'error', message: loadErrorMessage(raw), rateLimited: isRateLimit(raw), ...(raw ? { detail: raw } : {}) })
       return
     }
     lib().setPlaylistItems((playlist as PlaylistInfo).id, order)
@@ -187,7 +187,7 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
         send({ loadId, type: 'enrich-progress', done, total: todo.length })
       },
       onRateLimit: (message) => {
-        send({ loadId, type: 'warning', message: `Busca de detalhes pausada. ${RATE_LIMIT_MESSAGE}` })
+        send({ loadId, type: 'warning', message: `Busca de detalhes pausada. ${RATE_LIMIT_MESSAGE}`, rateLimited: true })
         send({ loadId, type: 'warning', message, technical: true })
       }
     })

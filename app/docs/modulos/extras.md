@@ -35,7 +35,7 @@ Com `orderFileDates` ligado (padrão; "Ajustar datas dos arquivos na ordem da pl
 - **Validado:** 2 arquivos baixados em ordem invertida ficaram 1 min apart na ordem pedida (criação e modificação).
 
 ## R11 — Área de transferência
-- **Funcionamento:** polling de 1 s (`clipboard.readText()`, que é **assíncrono** no Electron 45). O que já estava copiado ao abrir o app é ignorado.
+- **Funcionamento:** polling de 0,25 s, para não perder links copiados em sequência rápida (`clipboard.readText()`, que é **assíncrono** no Electron 45). O que já estava copiado ao abrir o app é ignorado.
 - **Quando o texto copiado é inteiro um link do YouTube** (vídeo, playlist, shorts, live, youtu.be, music.youtube), **de um post/reel do Instagram ou de um vídeo/reel do Facebook**:
   - aparece um aviso no canto superior direito: "Link do YouTube (ou do Instagram, ou do Facebook) copiado — Carregar / ignorar";
   - o aviso some em 20 s;
@@ -43,6 +43,7 @@ Com `orderFileDates` ligado (padrão; "Ajustar datas dos arquivos na ordem da pl
 - **Adicionar automaticamente** (`clipboardAutoLoad`, desligado por padrão; chave "Adicionar links copiados" na coluna lateral e em Configurações):
   - o link entra direto na lista, como se clicasse em Carregar, sem o aviso; o download não começa sozinho;
   - vale mesmo com o aviso desligado;
+  - com o site bloqueado (429), o link fica em espera em vez de consultar o site ([ui-playlist](ui-playlist.md#lista-com-vários-links));
   - com a janela "substituir faixa" aberta, o app só mostra o aviso, porque o link costuma ser para ela.
 - **Desligar:** opção "Oferecer carregar links copiados" nas configurações (e a automática, se ligada).
 

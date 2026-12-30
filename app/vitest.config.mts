@@ -8,7 +8,7 @@ const needsSqliteFlag = major < 22 || (major === 22 && minor < 13)
 
 export default defineConfig({
   resolve: {
-    alias: { '@shared': resolve('src/shared') }
+    alias: { '@renderer': resolve('src/renderer/src'), '@shared': resolve('src/shared') }
   },
   test: {
     include: ['src/**/*.test.ts'],

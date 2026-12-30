@@ -67,7 +67,7 @@ export default function App() {
       // com a janela "substituir" aberta, o link copiado costuma ser para ela: só pergunta
       if (useSettings.getState().settings?.clipboardAutoLoad && !usePlaylist.getState().replacing) {
         setClipUrl(null)
-        void load(u)
+        void load(u, false, true)
         return
       }
       setClipUrl(u)
