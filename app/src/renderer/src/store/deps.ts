@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { cleanError } from '@renderer/lib/ipcError'
 import type { DepName, DepStatus, DepsProgress } from '@shared/ipc'
 
 interface DepsState {
@@ -33,7 +34,7 @@ export const useDeps = create<DepsState>((set, get) => ({
     try {
       await window.api.deps.install(name)
     } catch (e) {
-      set({ message: `Erro ao instalar ${name}: ${(e as Error).message}` })
+      set({ message: `Erro ao instalar ${name}: ${cleanError(e)}` })
     }
     await get().refresh()
   },
@@ -45,7 +46,7 @@ export const useDeps = create<DepsState>((set, get) => ({
     // em paralelo: o main já deduplica chamadas simultâneas da mesma dependência
     const results = await Promise.allSettled(missing.map((name) => window.api.deps.install(name)))
     const errors = results.flatMap((r, i) =>
-      r.status === 'rejected' ? [`Erro ao instalar ${missing[i]}: ${(r.reason as Error).message}`] : []
+      r.status === 'rejected' ? [`Erro ao instalar ${missing[i]}: ${cleanError(r.reason)}`] : []
     )
     if (errors.length) set({ message: errors.join('\n') })
     await get().refresh()
@@ -57,7 +58,7 @@ export const useDeps = create<DepsState>((set, get) => ({
       const { output } = await window.api.deps.updateYtdlp()
       set({ message: output || 'yt-dlp atualizado.' })
     } catch (e) {
-      set({ message: (e as Error).message })
+      set({ message: cleanError(e) })
     }
     await get().refresh()
   }

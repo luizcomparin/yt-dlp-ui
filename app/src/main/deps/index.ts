@@ -1,10 +1,11 @@
 import { existsSync, statSync } from 'node:fs'
 import { mkdir, readdir, rename, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { IpcChannels, type DepName, type DepStatus, type DepsProgress } from '@shared/ipc'
 import { binDir } from '../paths'
 import { getSettings } from '../settings/store'
 import { execCapture } from '../runner'
+import { endProcesses, listProcesses, orphansOf } from '../runner/processes'
 import { broadcast } from '../events'
 import { downloadFile } from './download-file'
 
@@ -58,11 +59,27 @@ async function locate(name: DepName): Promise<{ path: string; source: DepStatus[
 export async function getDepStatus(name: DepName): Promise<DepStatus> {
   const found = await locate(name)
   if (!found) return { name, installed: false, path: null, version: null, source: null }
-  const { code, stdout, stderr } = await execCapture(found.path, VERSION_ARGS[name])
+  const { code, stdout, stderr, timedOut } = await execCapture(found.path, VERSION_ARGS[name])
+  if (timedOut) return { ...found, name, installed: true, unresponsive: true, version: null, error: await hangReason() }
   if (code !== 0) {
     return { ...found, name, installed: false, version: null, error: (stderr || stdout).trim().slice(0, 300) }
   }
   return { ...found, name, installed: true, version: parseVersion(name, stdout) }
+}
+
+/**
+ * Por que um programa não respondeu. O yt-dlp consulta o WMI do Windows ao iniciar: com esse serviço travado
+ * ele nunca começa, e reinstalar não adianta.
+ */
+async function hangReason(): Promise<string> {
+  const { code } = await execCapture(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_OperatingSystem -OperationTimeoutSec 5 -ErrorAction Stop | Out-Null'],
+    12_000
+  )
+  return code === 0
+    ? 'Está instalado, mas não respondeu a tempo. Clique em "Verificar de novo"; se continuar, reinstale.'
+    : 'Está instalado, mas não responde porque o serviço WMI do Windows está travado. Reinicie o Windows (reinstalar não resolve).'
 }
 
 export async function getAllDepsStatus(): Promise<DepStatus[]> {
@@ -115,6 +132,25 @@ async function findFile(dir: string, fileName: string): Promise<string | null> {
   return null
 }
 
+const isLocked = (e: unknown): boolean => ['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')
+
+/** Põe o executável novo no lugar do antigo. Se houver cópias dele abertas sem dono (sobras travadas), encerra e tenta de novo. */
+async function replaceExe(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await rename(from, to)
+    } catch (e) {
+      if (!isLocked(e)) throw e
+      if (attempt === 0) endProcesses(orphansOf(await listProcesses(), to))
+      if (attempt === 5) {
+        await rm(from, { force: true })
+        throw new Error(`o ${basename(to)} está em uso. Pause os downloads (e feche outra janela do app, se houver) e tente de novo.`)
+      }
+      await new Promise((r) => setTimeout(r, 500))
+    }
+  }
+}
+
 async function doInstall(name: DepName): Promise<DepStatus> {
   if (process.platform !== 'win32') throw new Error('Instalação automática disponível apenas no Windows.')
   const dir = binDir()
@@ -123,7 +159,9 @@ async function doInstall(name: DepName): Promise<DepStatus> {
     emit({ name, phase: 'downloading', received, total: total ?? undefined })
 
   if (name === 'yt-dlp') {
-    await downloadFile(URLS.ytdlp[getSettings().ytdlpChannel], join(dir, EXE['yt-dlp']), progress)
+    const exe = join(dir, EXE['yt-dlp'])
+    await downloadFile(URLS.ytdlp[getSettings().ytdlpChannel], `${exe}.download`, progress)
+    await replaceExe(`${exe}.download`, exe)
   } else {
     const zip = join(dir, `${name}.zip`)
     const tmp = join(dir, `.tmp-${name}`)
@@ -137,7 +175,7 @@ async function doInstall(name: DepName): Promise<DepStatus> {
       for (const file of wanted) {
         const found = await findFile(tmp, file)
         if (!found) throw new Error(`${file} não encontrado no pacote baixado.`)
-        await rename(found, join(dir, file))
+        await replaceExe(found, join(dir, file))
       }
     } finally {
       await rm(zip, { force: true })

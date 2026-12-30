@@ -178,6 +178,8 @@ export type DepName = 'yt-dlp' | 'ffmpeg' | 'deno'
 export interface DepStatus {
   name: DepName
   installed: boolean
+  /** O arquivo existe, mas não respondeu ao teste de versão (`error` diz o motivo provável). Conta como instalado. */
+  unresponsive?: boolean
   path: string | null
   version: string | null
   /** managed = baixado pelo app; system = encontrado no PATH; custom = caminho configurado. */
