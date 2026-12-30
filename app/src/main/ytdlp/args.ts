@@ -22,7 +22,7 @@ export const SQUARE_CROP_PPA =
 
 export interface DownloadArgsInput {
   url: string
-  /** Título a gravar no arquivo, no lugar do que o site informa (Instagram). */
+  /** Título a gravar no arquivo, no lugar do que o site informa (Instagram, Facebook). */
   title?: string
   outputDir: string
   outputTemplate: string
@@ -107,7 +107,7 @@ export function buildEnrichArgs(urls: string[], fields: string[], denoPath: stri
 }
 
 /**
- * Extração completa de um post (Instagram): uma linha `[ytui:info] {json}`. `ba/b` faz os campos do topo
+ * Extração completa de um post (Instagram, Facebook): uma linha `[ytui:info] {json}`. `ba/b` faz os campos do topo
  * serem os do melhor áudio, sem falhar em vídeo mudo. Num carrossel sai uma linha por item.
  */
 export function buildPostArgs(url: string, fields: string[], denoPath: string | null, extra: string[] = []): string[] {

@@ -11,6 +11,7 @@ describe('splitVideoError', () => {
   it('Instagram: código de qualquer tamanho', () => {
     expect(splitVideoError('[Instagram] AbC_1: Sem acesso').id).toBe('AbC_1')
     expect(splitVideoError('[Instagram] DhYKiFOIybs: Sem acesso')).toEqual({ id: 'DhYKiFOIybs', message: 'Sem acesso' })
+    expect(splitVideoError('[facebook] 1707975830982979: Sem acesso').id).toBe('1707975830982979')
   })
   it('sem id → id null', () => {
     expect(splitVideoError('Unable to download webpage')).toEqual({ id: null, message: 'Unable to download webpage' })
@@ -38,6 +39,8 @@ describe('classifyError', () => {
     ['Instagram sent an empty media response. Check if this post is accessible in your browser without being logged-in.', 'login', 'restricted', false],
     ['Requested content is not available, rate-limit reached or login required. Use --cookies', 'login', 'restricted', false],
     ['There is no video in this post', 'unavailable', 'unavailable', false],
+    // Facebook (real): reel inexistente
+    ['No video found. Check if this post is accessible in your browser without being logged-in. If it is not, then use --cookies-from-browser', 'login', 'restricted', false],
     ['algo inesperado', 'unknown', 'unavailable', false]
   ]
   it.each(cases)('%s', (msg, kind, availability, transient) => {

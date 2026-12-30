@@ -19,6 +19,8 @@ describe('supportedUrlFrom', () => {
     ['https://vimeo.com/123', false],
     ['https://www.instagram.com/reel/DhYKiFOIybs/?igsh=x', true],
     ['https://www.instagram.com/usuario/', false],
+    ['https://www.facebook.com/watch?v=1707975830982979', true],
+    ['https://www.facebook.com/pagina', false],
     ['texto qualquer', false]
   ])('%s → %s', (text, ok) => {
     expect(supportedUrlFrom(text) !== null).toBe(ok)

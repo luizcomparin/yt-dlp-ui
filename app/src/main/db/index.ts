@@ -126,7 +126,7 @@ const MIGRATIONS: string[] = [
   DROP TABLE downloads;
   ALTER TABLE downloads_new RENAME TO downloads;
   `,
-  // 7: miniatura guardada (data: URL) dos sites sem endereço fixo (Instagram); NULL = a do YouTube, pelo id
+  // 7: miniatura guardada (data: URL) dos sites sem endereço fixo (Instagram, Facebook); NULL = a do YouTube, pelo id
   `
   ALTER TABLE videos ADD COLUMN thumbnail TEXT;
   `

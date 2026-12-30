@@ -8,7 +8,7 @@ import { siteOf } from '@shared/sites'
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-/** Miniatura com endereço fixo (só o YouTube tem; as do Instagram ficam no banco). */
+/** Miniatura com endereço fixo (só o YouTube tem; as dos outros sites ficam no banco). */
 export const thumbnailFor = (videoId: string): string =>
   siteOf(videoId) === 'youtube' ? `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` : ''
 

@@ -8,8 +8,8 @@ import { parseYoutubeUrl } from '../ytdlp/info'
 import { loadErrorMessage, RATE_LIMIT_MESSAGE } from '../ytdlp/errors'
 import { listPlaylist } from './list'
 import { enrichVideos } from './enrich'
-import { extractPost, fetchThumbnail, parseInstagramPost, UNSUPPORTED_INSTAGRAM_LINK } from './instagram'
-import { instagramVideoId, isInstagramUrl, parseInstagramUrl } from '@shared/sites'
+import { extractPost, fetchThumbnail, parsePost, UNSUPPORTED_LINK } from './post'
+import { parsePostUrl, siteOfUrl } from '@shared/sites'
 import { getSettings } from '../settings/store'
 import { antiBlockArgs, PROFILES } from '@shared/antiblock'
 import { cookieArgs } from '../ytdlp/args'
@@ -27,8 +27,8 @@ const lib = (): Library => (library ??= createLibrary(getDb()))
 
 /** Id estável para o cache: o `list=` da URL, ou `video:<id>` para vídeo único. */
 function cacheKey(url: string): string | null {
-  const post = parseInstagramUrl(url)
-  if (post) return `video:${instagramVideoId(post)}`
+  const post = parsePostUrl(url)
+  if (post) return `video:${post}`
   const { listId, videoId } = parseYoutubeUrl(url)
   return listId ?? (videoId ? `video:${videoId}` : null)
 }
@@ -40,8 +40,9 @@ export async function cancelPlaylistLoad(): Promise<void> {
 }
 
 export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}): Promise<{ loadId: string }> {
-  const post = parseInstagramUrl(url)
-  if (!post && isInstagramUrl(url)) throw new Error(UNSUPPORTED_INSTAGRAM_LINK)
+  const site = siteOfUrl(url)
+  const post = parsePostUrl(url)
+  if (!post && site !== 'youtube') throw new Error(UNSUPPORTED_LINK[site])
   await cancelPlaylistLoad()
   const tools = await resolveToolPaths()
   const loadId = randomUUID()
@@ -91,17 +92,17 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
       }
     }
 
-    // Instagram: uma extração só traz tudo (sem listagem flat nem enriquecimento)
-    if (post) {
+    // Instagram e Facebook: uma extração só traz tudo (sem listagem flat nem enriquecimento)
+    if (post && site !== 'youtube') {
       const extra = [...antiBlockArgs(getSettings().antiBlock, false), ...cookieArgs(getSettings())]
       const { handle, result } = extractPost(tools.ytdlp, tools.deno, post, extra)
       cancelers.push(() => handle.kill())
       const r = await result
       if (cancelled || r.cancelled) return
       for (const message of r.warnings) send({ loadId, type: 'warning', message, technical: true })
-      const parsed = r.data && parseInstagramPost(r.data, url)
+      const parsed = r.data && parsePost(r.data, url, site)
       if (!parsed) {
-        send({ loadId, type: 'error', message: loadErrorMessage(r.error, 'instagram'), ...(r.error ? { detail: r.error } : {}) })
+        send({ loadId, type: 'error', message: loadErrorMessage(r.error, site), ...(r.error ? { detail: r.error } : {}) })
         return
       }
       const { flat, info, playlist, thumbnailUrl } = parsed

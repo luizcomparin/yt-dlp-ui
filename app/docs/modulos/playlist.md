@@ -26,7 +26,7 @@ playlist:load(url) ──▶ cancela carregamento anterior
   4. "enriched"
 ```
 
-Links do Instagram seguem outro caminho depois do cache (uma extração só): ver [instagram](instagram.md).
+Links do Instagram e do Facebook seguem outro caminho depois do cache (uma extração só): ver [posts](posts.md).
 
 **Por que duas etapas:**
 - **Listagem flat:** rápida (~3 s para 100 faixas), mas não traz data de upload nem formatos.

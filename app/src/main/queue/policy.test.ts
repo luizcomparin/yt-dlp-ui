@@ -55,7 +55,7 @@ describe('numberedTemplate', () => {
 
 describe('archive e arquivos parciais', () => {
   it('lê ids do archive', () => {
-    expect(parseArchive('youtube jNQXAC9IVRw\r\nyoutube fcnDmrtj6Sk\n\nsoundcloud 123\ninstagram DhYKiFOIybs\n')).toEqual(['jNQXAC9IVRw', 'fcnDmrtj6Sk', 'ig:DhYKiFOIybs'])
+    expect(parseArchive('youtube jNQXAC9IVRw\r\nyoutube fcnDmrtj6Sk\n\nsoundcloud 123\ninstagram DhYKiFOIybs\nfacebook 170797\n')).toEqual(['jNQXAC9IVRw', 'fcnDmrtj6Sk', 'ig:DhYKiFOIybs', 'fb:170797'])
   })
   it('lista .part, .ytdl, arquivo e thumbnails', () => {
     const files = partialFiles('C:\\Music', 'C:\\Music\\Me at the zoo.webm')
