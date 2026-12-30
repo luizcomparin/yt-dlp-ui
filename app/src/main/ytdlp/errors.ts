@@ -14,6 +14,7 @@ export type ErrorKind =
   | 'rate-limit'
   | 'forbidden'
   | 'network'
+  | 'file'
   | 'unknown'
 
 export interface ClassifiedError {
@@ -30,6 +31,8 @@ export interface ClassifiedError {
 
 // Ordem importa: regras mais específicas primeiro.
 const RULES: Array<{ re: RegExp; kind: ErrorKind; availability: Availability | null; transient: boolean; reason: string }> = [
+  // mensagem do próprio app (fila): baixou em outro formato, mas o arquivo antigo não pôde ser trocado
+  { re: /^Arquivo não substituído/, kind: 'file', availability: null, transient: false, reason: 'arquivo antigo não substituído' },
   // Instagram: post privado, restrito ou acesso anônimo limitado. Antes do rate-limit porque o texto
   // cita "rate-limit reached or login required", e insistir sem cookies não resolve.
   { re: /empty media response|rate-limit reached or login required|only available for registered users/i, kind: 'login', availability: 'restricted', transient: false, reason: 'requer login (configure cookies em Configurações › Rede e proteção)' },

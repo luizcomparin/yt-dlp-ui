@@ -54,6 +54,18 @@ Toda falha (`retry`, `rate-limit`, `error`) é registrada no [log de erros](erro
   - **Pela tabela:** substituir uma faixa também troca o job com erro ou pendente dela, se existir.
 - **Ordem na pasta:** um arquivo re-tentado ou substituído é criado depois dos vizinhos. Ao gerar o M3U, as datas dos arquivos são reescritas na ordem da playlist ([extras](extras.md#datas-dos-arquivos-na-ordem-da-playlist)).
 
+## Trocar o formato de um item da fila
+Decisão na [ADR 0013](../decisoes/0013-trocar-formato-na-fila.md). A UI chama `changeFormats` (`store/queue.ts`), que grava a escolha da linha e manda `queue:set-format` para os itens não concluídos.
+
+| Situação do item | O que acontece |
+|---|---|
+| Na fila, pausado, com erro | Passa para o formato novo, na mesma posição e status; o `.part` antigo é apagado |
+| Baixando | O download para, os arquivos parciais são apagados e ele recomeça no formato novo |
+| Concluído | O item não muda. Na tabela, a faixa vira "já tem em 720p · h264" e pode ser baixada de novo |
+| Padrão das configurações mudou | A fila não muda sozinha; "Baixar selecionadas" atualiza os itens que esperam (`updated` no retorno de `queue:add`) |
+
+**Baixar de novo em outro formato** (`start`): o vídeo está no archive, mas `hasFormat` diz que não neste formato. O yt-dlp roda sem `--download-archive` e com um nome provisório (`Título.ytui-novo.mp4`). No fim, `placeRedownload` dá ao arquivo o nome do antigo: mesma extensão substitui, extensão diferente fica ao lado. Se o antigo estiver aberto em outro programa, os dois ficam (`Título (2).mp4`) e o aviso vai para o log de erros.
+
 ## Posição de cada item
 Cada item da fila mostra, antes do título, **o mesmo "#" da tabela da playlist** quando a playlist do job está carregada (inclusive para faixas substituídas, pelo vídeo efetivo). Sem a playlist carregada, ou num vídeo avulso, mostra a posição na fila, em itálico. A dica ao passar o mouse diz qual dos dois é.
 
@@ -83,6 +95,7 @@ Lógica pura em `src/renderer/src/lib/queueView.ts` (testes em `queueView.test.t
   - **Observação:** o contador de progresso no momento da pausa pode ser maior que o `.part` gravado, porque o `/F` descarta o buffer. A retomada parte do que está no disco.
 - **Pausar tudo:** os downloads em andamento voltam para `queued` (na frente da fila) e nada novo inicia.
 - **Remover:** se o job estava incompleto, apaga `.part`, `.ytdl`, o arquivo intermediário e a thumbnail (`.jpg/.webp/.png`), a partir do `filename` informado no progresso.
+- **Remover vários:** "Esvaziar fila" (tudo que não terminou) e "Remover todos" no cabeçalho de Na fila, Pausados e Erros, com confirmação (`queue:clear`). Os jobs saem da fila antes de os downloads serem interrompidos, para o agendador não começar outro no lugar.
 - **Limpar concluídos:** remove `done` e `skipped` da lista (os arquivos ficam).
 
 ## Anti-bloqueio (R13)
@@ -103,11 +116,11 @@ Perfis em `src/shared/antiblock.ts`. Valem para o download e para o enriquecimen
 
 ## Sincronizar (R9)
 - **Archive:** cada pasta de destino tem um `.yt-dlp-archive.txt` (download archive do yt-dlp, uma linha `youtube <id>`, `instagram <código>` ou `facebook <id>` por vídeo baixado) para o áudio e um `.yt-dlp-archive-video.txt` para os vídeos. Assim o vídeo de uma música já baixada como áudio não é pulado ([ADR 0008](../decisoes/0008-video-e-formato-por-faixa.md)).
-- **Tipo do job:** cada job tem `media` (`audio`/`video`) e `container`. A UI manda o plano pronto (`EnqueueItem.download`, ver [media](media.md)). Duplicata na fila = mesmo vídeo, **mesmo tipo** e mesma pasta. Re-tentar um erro pelo "Baixar selecionadas" usa o formato pedido agora. A fila mostra a etiqueta "vídeo".
+- **Tipo do job:** cada job tem `media` (`audio`/`video`) e `container`. A UI manda o plano pronto (`EnqueueItem.download`, ver [media](media.md)). Duplicata na fila = mesmo vídeo, **mesmo tipo** e mesma pasta. Re-tentar um erro pelo "Baixar selecionadas" usa o formato pedido agora. A fila mostra o formato do vídeo numa etiqueta ("1080p · h264").
 - **Na tabela:** faixas no archive aparecem como **"✓ baixada"** e já vêm **desmarcadas**.
   - O botão "só não baixadas" refaz essa seleção.
   - O cabeçalho mostra "N já baixadas".
-- **Enfileirar algo já baixado:** vira `skipped` imediatamente, sem chamar o yt-dlp.
+- **Enfileirar algo já baixado** no mesmo formato (ou em formato desconhecido): vira `skipped` imediatamente, sem chamar o yt-dlp.
 - **Trocar a pasta de destino:** o archive é relido.
 
 ## Persistência
@@ -127,7 +140,7 @@ Com "Numerar arquivos na ordem escolhida", o arquivo recebe o prefixo `01 - `, `
 - **Largura:** mínima 2, ou a do total (`numberPrefix` em `src/shared/tracks.ts`, usado por `numberedTemplate`).
 
 ## Interface (IPC)
-`queue:list`, `queue:add`, `queue:pause-all`, `queue:resume-all`, `queue:pause-job`, `queue:resume-job`, `queue:retry-job`, `queue:remove-job`, `queue:clear-finished`, `archive:ids`.
+`queue:list`, `queue:add`, `queue:pause-all`, `queue:resume-all`, `queue:pause-job`, `queue:resume-job`, `queue:retry-job`, `queue:remove-job`, `queue:clear`, `queue:set-format`, `queue:clear-finished`, `archive:ids`.
 
 Evento `queue:event`: `jobs` (upsert em lote), `removed`, `state` (pausa, cooldown, contadores), `archived` (para a marca "baixada").
 
@@ -165,4 +178,4 @@ Lista completa e presets em [settings](settings.md).
 | Cópia dos dados do usuário | Filtro Erros (6) = as 6 faixas com 403; "⇄ substituir" habilitado; "Baixar selecionadas (6)" só com as que faltam |
 
 ## Testes
-`policy.test.ts`: decisões, numeração, parser do archive, lista de arquivos parciais. Também `args.test.ts` (archive e ordem dos argumentos) e `parse.test.ts` (filename e archive).
+`manager.test.ts`: a fila com o yt-dlp simulado (trocar formato, substituir o arquivo, esvaziar). `policy.test.ts`: decisões, numeração, parser do archive, lista de arquivos parciais. Também `args.test.ts` (archive e ordem dos argumentos) e `parse.test.ts` (filename e archive).

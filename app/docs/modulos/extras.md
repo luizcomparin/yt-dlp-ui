@@ -8,7 +8,7 @@
 > Fase: 7 · Requisitos: R10, R11, R14, R15
 
 ## Registro de downloads (base para M3U e duplicadas)
-- **Tabela `downloads`** (migração 4; tipo na chave desde a migração 6): `(video_id, output_dir, media)` → `file_path`, título e data.
+- **Tabela `downloads`** (migração 4; tipo na chave desde a 6, extensão desde a 8): `(video_id, output_dir, media, ext)` → `file_path`, título, formato e data.
 - **Preenchimento:** a fila grava uma linha a cada download concluído.
 - **Permanência:** diferente da tabela `jobs`, não some com "limpar concluídos".
 

@@ -1,6 +1,7 @@
 // Visão da fila (painel): seções por status, colapsáveis, e ordenação dentro de cada seção.
 // Funções puras (queueView.test.ts).
-import type { JobStatus, QueueJob } from '@shared/ipc'
+import type { JobStatus, MediaKind, QueueJob } from '@shared/ipc'
+import { mediaKey } from '@shared/media'
 
 export type QueueGroup = 'running' | 'queued' | 'paused' | 'done' | 'error'
 
@@ -120,4 +121,16 @@ export function resetEmptied(override: SectionOverride, prev: Record<QueueGroup,
     }
   }
   return out
+}
+
+/** Status que "Esvaziar" remove: tudo que não terminou (os concluídos têm o "Limpar"). */
+export const UNFINISHED: JobStatus[] = ['queued', 'running', 'paused', 'error']
+
+/** Item não concluído do vídeo, procurando nos tipos na ordem dada. */
+export function unfinishedJob(jobs: Record<string, QueueJob>, byVideo: Record<string, string>, videoId: string, kinds: MediaKind[]): QueueJob | null {
+  for (const kind of kinds) {
+    const job = jobs[byVideo[mediaKey(kind, videoId)]]
+    if (job && UNFINISHED.includes(job.status)) return job
+  }
+  return null
 }

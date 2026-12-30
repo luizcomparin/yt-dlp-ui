@@ -1,13 +1,13 @@
 import { existsSync } from 'node:fs'
 import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
-import type { FolderInfo, M3uRequest, M3uResult, MediaKind } from '@shared/ipc'
+import { basename, extname, join, resolve } from 'node:path'
+import type { DownloadedFormat, FolderInfo, M3uRequest, M3uResult, MediaKind, VideoContainer } from '@shared/ipc'
 import { mediaFileKey, nameKey } from '@shared/duplicates'
-import { mediaKey } from '@shared/media'
-import { fileTitle } from '@shared/sites'
+import { labelOfFormat, mediaKey } from '@shared/media'
+import { fileTitle, isPostVideo } from '@shared/sites'
 import { buildM3u, m3uFileName, type M3uItem } from '@shared/m3u'
-import { getDb } from '../db'
+import { getDb, transaction } from '../db'
 import { createLibrary } from '../db/library'
 import { readArchiveIds } from '../queue/files'
 import { getSettings } from '../settings/store'
@@ -17,14 +17,42 @@ import { execCapture } from '../runner'
 
 const sameDir = (a: string, b: string): boolean => resolve(a).toLowerCase() === resolve(b).toLowerCase()
 
-/** Registra o arquivo final de um download concluído (áudio e vídeo do mesmo vídeo são registros separados). */
-export function recordDownload(videoId: string, outputDir: string, media: MediaKind, filePath: string, title: string): void {
+/**
+ * Registra o arquivo final de um download concluído. Áudio e vídeo do mesmo vídeo, e extensões diferentes,
+ * são registros separados; baixar de novo com a mesma extensão substitui o registro (e o arquivo).
+ */
+export function recordDownload(videoId: string, outputDir: string, format: DownloadedFormat, filePath: string, title: string): void {
   getDb()
     .prepare(
-      `INSERT INTO downloads (video_id, output_dir, media, file_path, title, created_at) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(video_id, output_dir, media) DO UPDATE SET file_path = excluded.file_path, title = excluded.title, created_at = excluded.created_at`
+      `INSERT INTO downloads (video_id, output_dir, media, ext, file_path, title, format_id, format_label, container, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(video_id, output_dir, media, ext) DO UPDATE SET file_path = excluded.file_path, title = excluded.title,
+         format_id = excluded.format_id, format_label = excluded.format_label, container = excluded.container, created_at = excluded.created_at`
     )
-    .run(videoId, outputDir, media, filePath, title, Date.now())
+    .run(videoId, outputDir, format.media, extname(filePath).slice(1).toLowerCase(), filePath, title, format.formatId, format.label, format.container, Date.now())
+}
+
+/** Rótulo ("720p · h264") de um format_id, pelos formatos guardados do vídeo; null = não está mais neles. */
+export function storedFormatLabel(videoId: string, formatId: string): string | null {
+  const t = createLibrary(getDb()).getTrack(videoId, 0)
+  return t && labelOfFormat(t, formatId)
+}
+
+/**
+ * Completa o rótulo dos downloads de antes da migração 8. No Instagram e no Facebook o format_id muda a cada
+ * consulta: sem rótulo ele não serve para comparar, e o formato fica como desconhecido.
+ */
+export function labelOldDownloads(): void {
+  const db = getDb()
+  const old = db.prepare('SELECT rowid AS id, video_id, format_id FROM downloads WHERE format_id IS NOT NULL AND format_label IS NULL').all() as unknown as Array<{ id: number; video_id: string; format_id: string }>
+  if (!old.length) return
+  const update = db.prepare('UPDATE downloads SET format_id = ?, format_label = ? WHERE rowid = ?')
+  transaction(db, () => {
+    for (const r of old) {
+      const label = storedFormatLabel(r.video_id, r.format_id)
+      if (label || isPostVideo(r.video_id)) update.run(label ? r.format_id : null, label, r.id)
+    }
+  })
 }
 
 interface DownloadRow {
@@ -32,10 +60,26 @@ interface DownloadRow {
   output_dir: string
   media: MediaKind
   file_path: string
+  format_id: string | null
+  format_label: string | null
+  container: VideoContainer | null
 }
 
+const COLUMNS = 'video_id, output_dir, media, file_path, format_id, format_label, container'
+
+/** Do mais antigo para o mais recente. */
 const allDownloads = (): DownloadRow[] =>
-  getDb().prepare('SELECT video_id, output_dir, media, file_path FROM downloads').all() as unknown as DownloadRow[]
+  getDb().prepare(`SELECT ${COLUMNS} FROM downloads ORDER BY created_at`).all() as unknown as DownloadRow[]
+
+const formatOf = (r: DownloadRow): DownloadedFormat => ({ media: r.media, formatId: r.format_id, label: r.format_label, container: r.container })
+
+/** O que o app já baixou deste vídeo nesta pasta, no tipo dado (mais recente primeiro). */
+export function downloadsOf(videoId: string, outputDir: string, media: MediaKind): Array<{ filePath: string; format: DownloadedFormat }> {
+  const rows = getDb()
+    .prepare(`SELECT ${COLUMNS} FROM downloads WHERE video_id = ? AND media = ? ORDER BY created_at DESC`)
+    .all(videoId, media) as unknown as DownloadRow[]
+  return rows.filter((r) => sameDir(r.output_dir, outputDir)).map((r) => ({ filePath: r.file_path, format: formatOf(r) }))
+}
 
 /** Arquivos de mídia da pasta (só o primeiro nível), indexados pela chave de nome (`mediaFileKey`: vídeo com "video:"). */
 async function mediaFilesByKey(outputDir: string): Promise<Record<string, string>> {
@@ -61,13 +105,14 @@ export async function folderInfo(outputDir: string, videoIds: string[]): Promise
   ])
   const archivedIds = [...audioIds, ...videoArchived.map((id) => mediaKey('video', id))]
   const elsewhere: Record<string, string> = {}
-  if (videoIds.length) {
-    const wanted = new Set(videoIds)
-    for (const r of allDownloads()) {
-      if (wanted.has(r.video_id) && !sameDir(r.output_dir, outputDir) && existsSync(r.file_path)) elsewhere[mediaKey(r.media, r.video_id)] = r.output_dir
-    }
+  const formats: Record<string, DownloadedFormat[]> = {}
+  const wanted = new Set(videoIds)
+  for (const r of allDownloads()) {
+    const key = mediaKey(r.media, r.video_id)
+    if (sameDir(r.output_dir, outputDir)) (formats[key] ??= []).push(formatOf(r))
+    else if (wanted.has(r.video_id) && existsSync(r.file_path)) elsewhere[key] = r.output_dir
   }
-  return { archivedIds, fileKeys, elsewhere }
+  return { archivedIds, formats, fileKeys, elsewhere }
 }
 
 /**
@@ -84,13 +129,14 @@ export async function resolveFiles(
   const files = await mediaFilesByKey(outputDir)
   const recorded = new Map(
     allDownloads()
-      .filter((r) => sameDir(r.output_dir, outputDir))
+      // com mais de um arquivo (extensões diferentes), vale o mais recente que ainda existe
+      .filter((r) => sameDir(r.output_dir, outputDir) && existsSync(r.file_path))
       .map((r) => [mediaKey(r.media, r.video_id), r.file_path])
   )
   return items.map(({ videoId, title }) => {
     for (const m of media) {
       const fromDb = recorded.get(mediaKey(m, videoId))
-      if (fromDb && existsSync(fromDb)) return fromDb
+      if (fromDb) return fromDb
       const name = title ? files[mediaKey(m, nameKey(fileTitle(videoId, title)))] : undefined
       if (name) return join(outputDir, name)
     }

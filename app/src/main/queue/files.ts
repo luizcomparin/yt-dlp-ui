@@ -1,5 +1,6 @@
-import { readFile, rm } from 'node:fs/promises'
-import { join, parse, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, rename, rm } from 'node:fs/promises'
+import { dirname, extname, join, parse, resolve } from 'node:path'
 import type { MediaKind } from '@shared/ipc'
 import { postVideoId } from '@shared/sites'
 
@@ -41,10 +42,57 @@ export function partialFiles(outputDir: string, tempPath: string): string[] {
   const full = resolve(outputDir, tempPath)
   const { dir, name } = parse(full)
   const base = join(dir, name)
-  return [`${full}.part`, `${full}.ytdl`, full, `${base}.jpg`, `${base}.webp`, `${base}.png`]
+  const files = [`${full}.part`, `${full}.ytdl`, full, `${base}.jpg`, `${base}.webp`, `${base}.png`]
+  // vídeo: cada parte tem o format_id no nome ("Título.f137.mp4"); a thumbnail não
+  const whole = base.replace(/\.f\d[\w-]*$/, '')
+  if (whole !== base) files.push(`${whole}.jpg`, `${whole}.webp`, `${whole}.png`)
+  return files
 }
 
-export async function removePartialFiles(outputDir: string, tempPath: string | null): Promise<void> {
-  if (!tempPath) return
-  await Promise.all(partialFiles(outputDir, tempPath).map((f) => rm(f, { force: true })))
+/** Apaga os temporários de cada `filename` do progresso (num vídeo são dois: a imagem e o áudio). */
+export async function removePartialFiles(outputDir: string, tempPaths: Iterable<string>): Promise<void> {
+  const files = new Set([...tempPaths].flatMap((p) => partialFiles(outputDir, p)))
+  // arquivo ainda preso por outro programa: fica no disco, sem interromper o resto
+  await Promise.all([...files].map((f) => rm(f, { force: true, maxRetries: 3 }).catch(() => {})))
+}
+
+// ---------- baixar de novo em outro formato ----------
+
+const REDOWNLOAD_MARK = '.ytui-novo'
+
+/** Nome provisório: o arquivo antigo fica intacto até o novo terminar (e o yt-dlp não acha que já baixou). */
+export const redownloadTemplate = (template: string): string => template.replace(/(\.%\(ext\)s)?$/, `${REDOWNLOAD_MARK}$1`)
+
+const freeName = (path: string): string => {
+  const { dir, name, ext } = parse(path)
+  let n = 2
+  while (existsSync(join(dir, `${name} (${n})${ext}`))) n++
+  return join(dir, `${name} (${n})${ext}`)
+}
+
+const samePath = (a: string, b: string): boolean => resolve(a).toLowerCase() === resolve(b).toLowerCase()
+
+/**
+ * Dá o nome definitivo ao arquivo baixado de novo: o mesmo do que já existia (`previous`, do mais recente
+ * para o mais antigo). Mesma extensão substitui o antigo; extensão diferente fica ao lado dele.
+ * Arquivo antigo preso (aberto num player): os dois ficam, e `locked` avisa.
+ */
+export async function placeRedownload(file: string, previous: string[]): Promise<{ path: string; locked: boolean }> {
+  const ext = extname(file)
+  const base = previous.find((p) => extname(p).toLowerCase() === ext.toLowerCase()) ?? previous[0]
+  let target = join(dirname(base), parse(base).name + ext)
+  const own = previous.some((p) => samePath(p, target))
+  if (!own && existsSync(target)) target = freeName(target) // é de outro vídeo: nunca sobrescreve
+  await mkdir(dirname(target), { recursive: true })
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await rename(file, target) // substitui de uma vez, sem um momento em que nenhum dos dois existe
+      return { path: target, locked: false }
+    } catch {
+      await new Promise((r) => setTimeout(r, 300)) // o antivírus costuma segurar arquivos recém-criados
+    }
+  }
+  const other = freeName(target)
+  await rename(file, other)
+  return { path: other, locked: true }
 }

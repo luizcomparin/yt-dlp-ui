@@ -43,6 +43,7 @@ export const KIND_LABEL: Record<string, string> = {
   network: 'rede',
   'rate-limit': 'bloqueio do site',
   forbidden: 'acesso negado (403)',
+  file: 'arquivo não substituído',
   setup: 'configuração',
   unknown: 'desconhecido'
 }

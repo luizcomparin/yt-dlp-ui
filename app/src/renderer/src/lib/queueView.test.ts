@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { JobStatus, QueueJob } from '@shared/ipc'
-import { buildItems, countByGroup, normalizeSort, resetEmptied, sortJobs, stickyHeader, type QueueItem } from './queueView'
+import { buildItems, countByGroup, normalizeSort, resetEmptied, sortJobs, stickyHeader, unfinishedJob, type QueueItem } from './queueView'
 
 const job = (position: number, status: JobStatus, finishedAt: number | null = null): QueueJob => ({
-  id: `j${position}`, videoId: `v${position}`, playlistId: null, url: '', title: `t${position}`, position, media: 'audio', status, attempts: 0,
+  id: `j${position}`, videoId: `v${position}`, playlistId: null, url: '', title: `t${position}`, position, media: 'audio', format: 'bestaudio', container: null, formatId: null, formatLabel: null, status, attempts: 0,
   progress: null, postprocessor: null, outputDir: 'C:\\M', filePath: null, error: null, errorKind: null, command: null,
   createdAt: 0, startedAt: null, finishedAt
 })
@@ -91,5 +91,17 @@ describe('countByGroup / normalizeSort', () => {
   it('ordenação antiga volta para a ordem da fila', () => {
     expect(normalizeSort('errors-first')).toBe('queue')
     expect(normalizeSort('finished-asc')).toBe('finished-asc')
+  })
+})
+
+describe('unfinishedJob', () => {
+  it('acha o item não concluído, no tipo pedido primeiro', () => {
+    const audio = job(1, 'queued')
+    const video = { ...job(2, 'running'), videoId: 'v1', media: 'video' as const }
+    const jobs = { j1: audio, j2: video }
+    const byVideo = { v1: 'j1', 'video:v1': 'j2' }
+    expect(unfinishedJob(jobs, byVideo, 'v1', ['video', 'audio'])?.id).toBe('j2')
+    expect(unfinishedJob({ ...jobs, j2: { ...video, status: 'done' } }, byVideo, 'v1', ['video', 'audio'])?.id).toBe('j1')
+    expect(unfinishedJob(jobs, byVideo, 'outro', ['video', 'audio'])).toBeNull()
   })
 })

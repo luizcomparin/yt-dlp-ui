@@ -23,7 +23,7 @@ Decidir, para cada faixa, **o que baixar**: áudio ou vídeo, a expressão `-f` 
 
 Em vídeo vertical, o genérico de reserva limita por `width` em vez de `height` (a qualidade é o lado menor). Sem áudio conhecido, `<id>` sozinho entra antes do genérico.
 
-4. A UI manda o plano pronto para a fila (`EnqueueItem.download = { media, format, container }`). Sem ele (ex.: `replaceJob`), a fila usa `planDownload(null, settings)`.
+4. A UI manda o plano pronto para a fila (`EnqueueItem.download = { media, format, container, formatId, label }`, por `toEnqueue`). Sem ele (ex.: `replaceJob`), a fila usa `planDownload(null, settings)`.
 
 ## Escolha do vídeo (`pickVideo`)
 - Maior **qualidade** ≤ teto (qualidade = `p` do `format_note`, ou o lado menor do quadro). Sem nenhuma ≤ teto, a menor disponível.
@@ -35,6 +35,9 @@ Em vídeo vertical, o genérico de reserva limita por `width` em vez de `height`
 ## Marcas por tipo
 - `mediaKey(kind, id)`: áudio = `id` (compatível com o que já existia); vídeo = `video:<id>`. Usada em `archived`, `elsewhere`, `fileKeys` e `byVideo` da fila.
 - `choiceKind(track, defaults, choice)`: só o tipo, barato, para as marcas ("baixada", "já existe na pasta"), a contagem do botão "Baixar selecionadas" e o "só não baixadas".
+
+## Já baixado neste formato?
+`hasFormat(pedido, baixados)` compara o plano com os formatos registrados em `downloads`: mesmo contêiner e mesmo `format_id` ou, no vídeo, mesmo rótulo (o `format_id` do Instagram e do Facebook muda a cada consulta). Com qualquer lado desconhecido, responde que sim. Usado pela tabela (`folderState` em `store/playlist.ts`) e pela fila. Ver [ADR 0013](../decisoes/0013-trocar-formato-na-fila.md).
 
 ## Interface
 | Função | Uso |

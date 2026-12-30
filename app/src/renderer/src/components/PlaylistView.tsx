@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
-import type { EnqueueDownload } from '@shared/ipc'
 import { AVAILABILITY_FILTERS, CUSTOM_SORT_ID, CUSTOM_SORT_LABEL, isUnavailable, matchesAvailability, numberPrefix, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
-import { isHeld, alreadyInFolder, fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
+import { isHeld, folderState, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { LoadIssues } from './LoadIssues'
 import { mediaDefaultsOf, useMediaDefaults, useSettings } from '@renderer/store/settings'
-import { AUDIO_PREF_LABEL, choiceKind, mediaKey, parseRule, planDownload, ruleChoice, ruleLabel, VIDEO_QUALITIES } from '@shared/media'
-import { useQueue } from '@renderer/store/queue'
+import { AUDIO_PREF_LABEL, choiceKind, mediaKey, parseRule, planDownload, ruleChoice, ruleLabel, toEnqueue, VIDEO_QUALITIES } from '@shared/media'
+import { changeFormats, useQueue } from '@renderer/store/queue'
 import { useErrorVideoIds, useOrderedTracks, useSelectionSummary, useVisibleTracks, writeCurrentM3u } from '@renderer/store/useVisibleTracks'
 import { formatBytes, formatDuration } from '@renderer/lib/format'
 import { useDelayed } from '@renderer/lib/useDelayed'
@@ -41,8 +40,6 @@ function TechDetails({ details }: { details: string[] }) {
 /** Valor do item "voltar ao padrão" no select de formato da seleção (não é uma regra: limpa a escolha). */
 const RESET_CHOICE = 'reset'
 
-const toDownload = (p: ReturnType<typeof planDownload>): EnqueueDownload => ({ media: p.kind, format: p.format, container: p.container })
-
 export function PlaylistView() {
   const playlist = usePlaylist((s) => s.playlist)
   const order = usePlaylist((s) => s.order)
@@ -66,6 +63,7 @@ export function PlaylistView() {
   const { refreshAll, cancel, clear, restoreRemoved, setSort, setFilterText, setAvailabilityFilter, setSelected, invertSelection } = usePlaylist.getState()
 
   const archived = usePlaylist((s) => s.archived)
+  const formats = usePlaylist((s) => s.formats)
   const replacing = usePlaylist((s) => s.replacing)
   const setReplacing = usePlaylist((s) => s.setReplacing)
   const fileKeys = usePlaylist((s) => s.fileKeys)
@@ -86,43 +84,54 @@ export function PlaylistView() {
     let pending = 0
     let downloaded = 0
     let sameName = 0
+    let otherFormat = 0
+    const marks = { archived, formats, fileKeys, formatOverride: overrides }
     const byFilter = Object.fromEntries(AVAILABILITY_FILTERS.map((f) => [f.id, 0])) as Record<AvailabilityFilter, number>
     for (const id of order) {
       const t = tracks[id]
       if (!t) continue
       if (isUnavailable(t.availability)) unavailable++
       if (t.availability === 'pending') pending++
-      const media = choiceKind(t, defaults, overrides[t.rowId])
-      if (archived[mediaKey(media, t.videoId)]) downloaded++ // vídeo efetivo (substituto, se houver)
-      else if (fileMatch(t, fileKeys, media)) sameName++
+      const inFolder = folderState(t, marks)
+      if (inFolder === 'downloaded') downloaded++
+      else if (inFolder === 'other-format') otherFormat++
+      else if (inFolder === 'same-name') sameName++
       for (const f of AVAILABILITY_FILTERS) if (matchesAvailability(t, f.id, errorVideoIds)) byFilter[f.id]++
     }
-    return { unavailable, pending, downloaded, sameName, byFilter }
-  }, [order, tracks, archived, fileKeys, errorVideoIds, defaults, overrides])
+    return { unavailable, pending, downloaded, sameName, otherFormat, byFilter }
+  }, [order, tracks, archived, formats, fileKeys, errorVideoIds, defaults, overrides])
 
-  // selecionadas que ainda NÃO estão na fila (pendentes/concluídas) nem baixadas — erros contam (serão re-tentados no lugar)
+  // selecionadas que ainda NÃO estão na fila (pendentes/concluídas) nem baixadas no formato pedido.
+  // Contam também: erros (re-tentados no lugar) e itens que esperam na fila em outro formato (atualizados no lugar)
   const queueJobs = useQueue((s) => s.jobs)
   const queueByVideo = useQueue((s) => s.byVideo)
   const outputDir = useSettings((s) => s.settings?.outputDir)
   const selectedMap = usePlaylist((s) => s.selected)
   // `batch` = as que viram arquivo NOVO no próximo "Baixar selecionadas" (base da numeração por lote);
-  // as com erro também contam no botão, mas são re-tentadas no job antigo (mantêm o nome que já tinham)
+  // as com erro, as que só mudam de formato na fila e as já baixadas em outro formato mantêm o nome que já tinham
   const { newToDownload, batch } = useMemo(() => {
-    let retry = 0
+    let keepName = 0
+    const marks = { archived, formats, fileKeys, formatOverride: overrides }
     const batch: string[] = []
     for (const t of visible) {
-      const key = keyOf(t)
-      if (!selectedMap[t.rowId] || isUnavailable(t.availability) || archived[key]) continue
-      const jid = queueByVideo[key]
+      if (!selectedMap[t.rowId] || isUnavailable(t.availability)) continue
+      const inFolder = folderState(t, marks)
+      if (inFolder === 'downloaded') continue
+      const jid = queueByVideo[keyOf(t)]
       const j = jid ? queueJobs[jid] : undefined
       if (j && j.outputDir === outputDir) {
-        if (j.status === 'error') retry++
+        if (j.status === 'error') keepName++
+        else if (j.status === 'queued' || j.status === 'paused') {
+          const plan = planDownload(t, defaults, overrides[t.rowId])
+          if (j.format !== plan.format || j.container !== plan.container) keepName++
+        } else if (j.status !== 'running' && inFolder === 'other-format') keepName++
         continue
       }
-      batch.push(t.rowId)
+      if (inFolder === 'other-format') keepName++
+      else batch.push(t.rowId)
     }
-    return { newToDownload: batch.length + retry, batch }
-  }, [visible, selectedMap, archived, queueByVideo, queueJobs, outputDir, defaults, overrides])
+    return { newToDownload: batch.length + keepName, batch }
+  }, [visible, selectedMap, archived, formats, fileKeys, queueByVideo, queueJobs, outputDir, defaults, overrides])
 
   // numeração dos arquivos ("Numerar arquivos"): mesmo número na prévia do título e no download
   const numberFiles = useSettings((s) => !!s.settings?.numberFiles)
@@ -145,25 +154,25 @@ export function PlaylistView() {
       .filter((t) => selected[t.rowId] && !isUnavailable(t.availability))
       .map((t) => ({
         videoId: t.videoId, url: t.url, title: t.title, playlistId: playlistIdOf(st, t.rowId),
-        download: toDownload(planDownload(t, d, formatOverride[t.rowId])),
+        download: toEnqueue(planDownload(t, d, formatOverride[t.rowId])),
         // fora de `numbering` (lote): já na fila/baixadas/re-tentativas, que não geram arquivo novo
         number: numbering.get(t.rowId)?.number, numberTotal: numbering.get(t.rowId)?.total
       }))
     if (!items.length) return
     const r = await window.api.queue.add(items)
     setNotice(
-      `${r.added} faixas adicionadas à fila` + (r.retried ? `, ${r.retried} com erro re-tentadas no lugar` : '') + (r.skippedDuplicates ? ` (${r.skippedDuplicates} já estavam na fila)` : '') +
+      `${r.added} faixas adicionadas à fila` + (r.retried ? `, ${r.retried} com erro re-tentadas no lugar` : '') + (r.updated ? `, ${r.updated} com o formato atualizado` : '') + (r.skippedDuplicates ? ` (${r.skippedDuplicates} já estavam na fila)` : '') +
         (visible.length < order.length ? '. Faixas ocultas pelos filtros não foram incluídas.' : '.')
     )
     setTimeout(() => setNotice(null), 6000)
   }
 
-  /** Sincronizar (R9): seleciona só as visíveis que ainda não foram baixadas. */
+  /** Sincronizar (R9): seleciona só as visíveis que ainda não foram baixadas no formato pedido. */
   const selectNotDownloaded = (): void => {
     const ids = visible.map((t) => t.rowId)
     setSelected(ids, false)
     const s = usePlaylist.getState()
-    setSelected(ids.filter((id) => s.tracks[id] && !alreadyInFolder(s.tracks[id], s)), true)
+    setSelected(ids.filter((id) => s.tracks[id] && ['none', 'other-format'].includes(folderState(s.tracks[id], s))), true)
   }
 
   /** Aplica a mesma regra de formato às selecionadas (todas, não só as visíveis); vazio volta ao padrão. */
@@ -187,21 +196,22 @@ export function PlaylistView() {
     setNotice(`${ids.length} ${ids.length === 1 ? 'faixa excluída' : 'faixas excluídas'} da lista. Para desfazer, use "restaurar" no cabeçalho.`)
   }
 
-  const applyFormat = (choice: string): void => {
+  const applyFormat = async (choice: string): Promise<void> => {
     const st = usePlaylist.getState()
     const ids = Object.keys(st.selected).filter((id) => st.selected[id] && st.tracks[id])
     if (!ids.length) return
-    st.setFormatOverrides(ids, choice === RESET_CHOICE ? null : choice)
+    const updated = await changeFormats(ids, choice === RESET_CHOICE ? null : choice)
+    const queueNote = updated ? ` ${updated} ${updated === 1 ? 'item da fila atualizado' : 'itens da fila atualizados'}.` : ''
     const rule = parseRule(choice)
     if (!rule) {
-      setNotice(`${ids.length} ${ids.length === 1 ? 'faixa voltou' : 'faixas voltaram'} ao formato padrão.`)
+      setNotice(`${ids.length} ${ids.length === 1 ? 'faixa voltou' : 'faixas voltaram'} ao formato padrão.${queueNote}`)
     } else {
       const d = mediaDefaultsOf(useSettings.getState().settings)
       const plans = ids.map((id) => planDownload(st.tracks[id], d, choice))
       const below = plans.filter((p) => p.missingQuality).length
       const unknown = plans.filter((p) => p.needsVideoInfo).length
       setNotice(
-        `${ruleLabel(rule)}: aplicado a ${ids.length} ${ids.length === 1 ? 'faixa' : 'faixas'}.` +
+        `${ruleLabel(rule)}: aplicado a ${ids.length} ${ids.length === 1 ? 'faixa' : 'faixas'}.${queueNote}` +
           (below ? ` ${below} não ${below === 1 ? 'tem' : 'têm'} ${rule.kind === 'video' ? `${rule.quality}p` : 'essa qualidade'} e ${below === 1 ? 'vai' : 'vão'} baixar a melhor abaixo (em âmbar na coluna Formato).` : '') +
           (unknown ? ` ${unknown} ainda sem detalhes de vídeo: a qualidade exata aparece depois de buscar os detalhes.` : '')
       )
@@ -271,6 +281,7 @@ export function PlaylistView() {
               {!multi && playlist?.channel && <span className="truncate">{playlist.channel}</span>}
               <span>{order.length} faixas</span>
               {stats.downloaded > 0 && <span className="text-emerald-400">{stats.downloaded} {stats.downloaded === 1 ? 'baixada' : 'baixadas'}</span>}
+              {stats.otherFormat > 0 && <span title="Já baixadas em um formato diferente do escolhido agora">{stats.otherFormat} em outro formato</span>}
               {stats.sameName > 0 && <span className="text-amber-300/90">{stats.sameName} já na pasta</span>}
               {stats.unavailable > 0 && <span className="text-amber-400">{stats.unavailable} {stats.unavailable === 1 ? 'indisponível' : 'indisponíveis'}</span>}
               {stats.byFilter.replaced > 0 && <span className="text-blue-300">{stats.byFilter.replaced} substituídas</span>}
@@ -384,7 +395,7 @@ export function PlaylistView() {
           className={`${ui.field} w-28`}
           value=""
           disabled={selection.count === 0}
-          onChange={(e) => applyFormat(e.target.value)}
+          onChange={(e) => void applyFormat(e.target.value)}
           title="Aplica o mesmo formato a todas as selecionadas. Vídeos sem a qualidade escolhida baixam a melhor abaixo."
         >
           <option value="" disabled hidden>Formato…</option>
@@ -420,7 +431,7 @@ export function PlaylistView() {
           onClick={() => void enqueueSelected()}
           title={
             selection.count > 0 && newToDownload === 0
-              ? 'As selecionadas já estão na fila ou já foram baixadas'
+              ? 'As selecionadas já estão na fila ou já foram baixadas neste formato'
               : 'Adiciona à fila as selecionadas que ainda não estão nela, na ordem exibida (erros são re-tentados na mesma posição)'
           }
         >

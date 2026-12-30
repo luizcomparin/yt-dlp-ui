@@ -1,18 +1,19 @@
 import { memo, useMemo, useState } from 'react'
-import type { AudioFormat, Availability, MediaKind, Track, VideoFormat } from '@shared/ipc'
+import type { AudioFormat, Availability, Track, VideoFormat } from '@shared/ipc'
 import { formatLabel, groupFormats, isUnavailable, needsReplacement } from '@shared/tracks'
-import { choiceKind, mediaKey, parseRule, planDownload, ruleLabel, sortVideoFormats, videoCodecName, videoQualityLabel, type DownloadPlan } from '@shared/media'
+import { hasFormat, mediaKey, parseRule, planDownload, ruleLabel, sortVideoFormats, toEnqueue, videoCodecName, videoQualityLabel, type DownloadPlan } from '@shared/media'
 import { fileMatch, playlistIdOf, usePlaylist } from '@renderer/store/playlist'
 import { useMediaDefaults, useSettings } from '@renderer/store/settings'
-import { useQueue } from '@renderer/store/queue'
+import { changeFormats, useQueue } from '@renderer/store/queue'
 import { currentOrderedTracks } from '@renderer/store/useVisibleTracks'
 import { copyText } from '@renderer/lib/clipboard'
 import { formatBytes, formatDate, formatDuration } from '@renderer/lib/format'
 import { Icon } from './ui'
 
 /** Status do download desta faixa (fila ou archive), exibido ao lado do título. Usa o vídeo EFETIVO (substituto, se houver). */
-function useDownloadBadge(rowId: string, media: MediaKind): { label: string; cls: string; title?: string; pct?: number } | null {
+function useDownloadBadge(rowId: string, plan: DownloadPlan | null): { label: string; cls: string; title?: string; pct?: number } | null {
   const videoId = usePlaylist((s) => s.tracks[rowId]?.videoId ?? rowId)
+  const media = plan?.kind ?? 'audio'
   // marcas do tipo que a linha vai baixar: o áudio baixado não conta para o vídeo, e vice-versa
   const key = mediaKey(media, videoId)
   const job = useQueue((s) => {
@@ -20,6 +21,7 @@ function useDownloadBadge(rowId: string, media: MediaKind): { label: string; cls
     return id ? s.jobs[id] : undefined
   })
   const archived = usePlaylist((s) => !!s.archived[key])
+  const have = usePlaylist((s) => s.formats[key])
   const sameName = usePlaylist((s) => (s.tracks[rowId] ? fileMatch(s.tracks[rowId], s.fileKeys, media) : null))
   const elsewhere = usePlaylist((s) => s.elsewhere[key])
   const outputDir = useSettings((s) => s.settings?.outputDir)
@@ -43,6 +45,15 @@ function useDownloadBadge(rowId: string, media: MediaKind): { label: string; cls
   }
   // job concluído só conta se foi na pasta atual (trocar a pasta muda o que está "baixado")
   const doneHere = (job?.status === 'done' || job?.status === 'skipped') && job.outputDir === outputDir
+  if ((archived || doneHere) && have && plan && !hasFormat(toEnqueue(plan), have)) {
+    // outro formato: conta como não baixada, com a nota do que já existe
+    const labels = [...new Set(have.map((f) => f.label ?? 'outro formato'))].join(', ')
+    return {
+      label: `já tem em ${labels}`,
+      cls: 'bg-white/8 text-white/55',
+      title: `Já baixada em outro formato: ${labels}. Baixar de novo em ${plan.label} substitui o arquivo se a extensão for a mesma (ex.: .mp4); se for diferente, os dois ficam.`
+    }
+  }
   if (archived || doneHere) return { label: media === 'video' ? 'vídeo baixado' : 'baixada', cls: 'bg-emerald-500/15 text-emerald-300' }
   // R14: arquivo com o mesmo nome na pasta (baixado fora do app ou antes do histórico)
   if (sameName) return { label: 'já existe na pasta', cls: 'bg-amber-500/15 text-amber-300', title: `Arquivo com o mesmo nome: ${sameName}` }
@@ -203,12 +214,11 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
   const toggle = usePlaylist((s) => s.toggle)
   const removeTracks = usePlaylist((s) => s.removeTracks)
   const [copied, setCopied] = useState(false)
-  const setFormatOverride = usePlaylist((s) => s.setFormatOverride)
   const defaults = useMediaDefaults()
   const numberMode = useSettings((s) => s.settings?.numberMode ?? 'batch')
   const playlistId = usePlaylist((s) => playlistIdOf(s, rowId))
   const plan = useMemo(() => (t ? planDownload(t, defaults, override) : null), [t, defaults, override])
-  const dl = useDownloadBadge(rowId, t ? choiceKind(t, defaults, override) : defaults.mediaType)
+  const dl = useDownloadBadge(rowId, plan)
   if (!t || !plan) return null
 
   const blocked = isUnavailable(t.availability)
@@ -221,7 +231,7 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
   const download = (): void => {
     // só esta faixa: por lote vira "01"; pela posição, o número da coluna #
     const n = numberMode === 'position' ? { number: position, numberTotal: total } : { number: 1, numberTotal: 1 }
-    void window.api.queue.add([{ videoId: t.videoId, url: t.url, title: t.title, playlistId, download: { media: plan.kind, format: plan.format, container: plan.container }, ...n }])
+    void window.api.queue.add([{ videoId: t.videoId, url: t.url, title: t.title, playlistId, download: toEnqueue(plan), ...n }])
   }
 
   return (
@@ -297,7 +307,7 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
             ⇄ substituir
           </button>
         ) : t.formats.length > 0 || (t.videoFormats?.length ?? 0) > 0 ? (
-          <FormatSelect t={t} plan={plan} override={override} onChange={(id) => setFormatOverride(rowId, id)} />
+          <FormatSelect t={t} plan={plan} override={override} onChange={(id) => void changeFormats([rowId], id)} />
         ) : (
           <span className="text-white/20">—</span>
         )}
