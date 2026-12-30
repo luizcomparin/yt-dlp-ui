@@ -5,6 +5,7 @@ import { basename, join, resolve } from 'node:path'
 import type { FolderInfo, M3uRequest, M3uResult, MediaKind } from '@shared/ipc'
 import { mediaFileKey, nameKey } from '@shared/duplicates'
 import { mediaKey } from '@shared/media'
+import { fileTitle } from '@shared/sites'
 import { buildM3u, m3uFileName, type M3uItem } from '@shared/m3u'
 import { getDb } from '../db'
 import { createLibrary } from '../db/library'
@@ -90,7 +91,7 @@ export async function resolveFiles(
     for (const m of media) {
       const fromDb = recorded.get(mediaKey(m, videoId))
       if (fromDb && existsSync(fromDb)) return fromDb
-      const name = title ? files[mediaKey(m, nameKey(title))] : undefined
+      const name = title ? files[mediaKey(m, nameKey(fileTitle(videoId, title)))] : undefined
       if (name) return join(outputDir, name)
     }
     return null

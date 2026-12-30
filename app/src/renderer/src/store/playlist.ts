@@ -3,6 +3,7 @@ import type { MediaKind, PlaylistEvent, PlaylistInfo, Track } from '@shared/ipc'
 import { choiceKind, mediaKey } from '@shared/media'
 import { CUSTOM_SORT_ID, isUnavailable, moveToPosition, SORT_PRESETS, type AvailabilityFilter } from '@shared/tracks'
 import { nameKey } from '@shared/duplicates'
+import { fileTitle } from '@shared/sites'
 import { dropRows, rebuildOrder, reindex, summarize, withoutRows, type Source } from '@renderer/lib/sources'
 import { savedCustomOrder, savedSelection } from './session'
 import { mediaDefaultsOf, useSettings } from './settings'
@@ -123,7 +124,7 @@ interface PlaylistState {
 
 /** Arquivo da pasta com o mesmo nome do título e do mesmo tipo (possível duplicada, R14), ou null. */
 export const fileMatch = (t: Track, fileKeys: Record<string, string>, media: MediaKind = 'audio'): string | null =>
-  fileKeys[mediaKey(media, nameKey(t.title))] ?? null
+  fileKeys[mediaKey(media, nameKey(fileTitle(t.videoId, t.title)))] ?? null
 
 type FolderMarks = Pick<PlaylistState, 'archived' | 'fileKeys' | 'formatOverride'>
 

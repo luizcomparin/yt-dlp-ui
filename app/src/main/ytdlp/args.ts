@@ -22,6 +22,8 @@ export const SQUARE_CROP_PPA =
 
 export interface DownloadArgsInput {
   url: string
+  /** Título a gravar no arquivo, no lugar do que o site informa (Instagram). */
+  title?: string
   outputDir: string
   outputTemplate: string
   /** Expressão `-f` (format_id ou seletor). `undefined` = bestaudio. */
@@ -104,6 +106,25 @@ export function buildEnrichArgs(urls: string[], fields: string[], denoPath: stri
   ]
 }
 
+/**
+ * Extração completa de um post (Instagram): uma linha `[ytui:info] {json}`. `ba/b` faz os campos do topo
+ * serem os do melhor áudio, sem falhar em vídeo mudo. Num carrossel sai uma linha por item.
+ */
+export function buildPostArgs(url: string, fields: string[], denoPath: string | null, extra: string[] = []): string[] {
+  return [
+    ...baseArgs(null, denoPath, false),
+    '--ignore-errors',
+    '-f', 'ba/b',
+    '--print', `${MARK.info} ${fieldsJson(fields)}`,
+    ...extra,
+    '--', url
+  ]
+}
+
+/** `--parse-metadata` que fixa o título. A origem é um template do yt-dlp: `%` e `:` precisam de escape. */
+export const titleArgs = (title: string): string[] =>
+  ['--parse-metadata', `${title.replace(/%/g, '%%').replace(/:/g, '\\:')}:%(title)s`]
+
 /** Traduz as opções de download para a lista de argumentos do yt-dlp. Função pura. */
 export function buildDownloadArgs(o: DownloadArgsInput): string[] {
   const args = [
@@ -124,6 +145,7 @@ export function buildDownloadArgs(o: DownloadArgsInput): string[] {
   ]
   // capa quadrada é coisa de música; no vídeo a capa mantém a proporção do quadro
   if (o.cropThumbnail && o.media !== 'video') args.push('--ppa', SQUARE_CROP_PPA)
+  if (o.title) args.push(...titleArgs(o.title))
   args.push('-P', o.outputDir, '-o', o.outputTemplate)
   if (o.archiveFile) args.push('--download-archive', o.archiveFile)
   if (o.appArgs?.length) args.push(...o.appArgs)

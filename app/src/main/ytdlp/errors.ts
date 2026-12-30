@@ -1,4 +1,5 @@
 import type { Availability } from '@shared/ipc'
+import { SITE_NAME, type Site } from '@shared/sites'
 
 export type ErrorKind =
   | 'private'
@@ -6,6 +7,7 @@ export type ErrorKind =
   | 'age'
   | 'members'
   | 'premium'
+  | 'login'
   | 'geo'
   | 'live'
   | 'unavailable'
@@ -28,9 +30,13 @@ export interface ClassifiedError {
 
 // Ordem importa: regras mais específicas primeiro.
 const RULES: Array<{ re: RegExp; kind: ErrorKind; availability: Availability | null; transient: boolean; reason: string }> = [
-  // 403 no download: o YouTube recusou/expirou o link do arquivo de áudio. Temporário — costuma resolver tentando de novo.
-  { re: /HTTP Error 403|403: Forbidden/i, kind: 'forbidden', availability: null, transient: true, reason: 'acesso negado pelo YouTube (403), temporário' },
-  { re: /not a bot|HTTP Error 429|Too Many Requests|rate.?limit/i, kind: 'rate-limit', availability: null, transient: true, reason: 'bloqueio temporário do YouTube (rate limit)' },
+  // Instagram: post privado, restrito ou acesso anônimo limitado. Antes do rate-limit porque o texto
+  // cita "rate-limit reached or login required", e insistir sem cookies não resolve.
+  { re: /empty media response|rate-limit reached or login required|only available for registered users/i, kind: 'login', availability: 'restricted', transient: false, reason: 'requer login (configure cookies em Configurações › Rede e proteção)' },
+  { re: /there is no video in this post|no video formats found/i, kind: 'unavailable', availability: 'unavailable', transient: false, reason: 'não há vídeo nesse link' },
+  // 403 no download: o site recusou/expirou o link do arquivo de áudio. Temporário — costuma resolver tentando de novo.
+  { re: /HTTP Error 403|403: Forbidden/i, kind: 'forbidden', availability: null, transient: true, reason: 'acesso negado pelo site (403), temporário' },
+  { re: /not a bot|HTTP Error 429|Too Many Requests|rate.?limit/i, kind: 'rate-limit', availability: null, transient: true, reason: 'bloqueio temporário do site (rate limit)' },
   { re: /private video/i, kind: 'private', availability: 'private', transient: false, reason: 'vídeo privado' },
   // Content ID: bloqueio por reivindicação (pode ser regional) → indisponível, não removido
   { re: /blocked due to the claimed content/i, kind: 'unavailable', availability: 'unavailable', transient: false, reason: 'bloqueado por reivindicação de direitos (gravadora)' },
@@ -55,22 +61,25 @@ export function classifyError(message: string): ClassifiedError {
   return { kind: 'unknown', availability: 'unavailable', transient: false, reason: 'erro desconhecido', message }
 }
 
-/** Texto para a UI quando o YouTube bloqueia temporariamente (429 / "not a bot"). */
-export const RATE_LIMIT_MESSAGE =
-  'O YouTube bloqueou temporariamente as requisições deste computador. Espere algumas horas (ou troque de rede) e clique em Carregar de novo. Usar cookies do navegador (Configurações) reduz esse bloqueio.'
+/** Texto para a UI quando o site bloqueia temporariamente (429 / "not a bot"). */
+export const rateLimitMessage = (site: Site): string =>
+  `O ${SITE_NAME[site]} bloqueou temporariamente as requisições deste computador. Espere algumas horas (ou troque de rede) e clique em Carregar de novo. Usar cookies do navegador (Configurações) reduz esse bloqueio.`
+
+export const RATE_LIMIT_MESSAGE = rateLimitMessage('youtube')
 
 /** Mensagem curta para a falha ao carregar um link; o texto bruto do yt-dlp vai à parte, nos detalhes técnicos. */
-export function loadErrorMessage(raw: string | null): string {
+export function loadErrorMessage(raw: string | null, site: Site = 'youtube'): string {
   if (!raw) return 'Nenhum vídeo encontrado nesse link.'
   const c = classifyError(splitVideoError(raw).message)
-  return c.kind === 'rate-limit' ? RATE_LIMIT_MESSAGE : `Não foi possível carregar: ${c.reason}.`
+  return c.kind === 'rate-limit' ? rateLimitMessage(site) : `Não foi possível carregar: ${c.reason}.`
 }
 
 /**
  * Extrai o ID do vídeo de uma mensagem de erro do yt-dlp.
+ * Os do YouTube têm 11 caracteres; no Instagram o tamanho varia.
  * Ex.: "[youtube] aaaaaaaaaaa: This video is unavailable" → { id, message }
  */
 export function splitVideoError(message: string): { id: string | null; message: string } {
-  const m = message.match(/^\[[\w:]+\]\s+([A-Za-z0-9_-]{11}):\s*(.*)$/s)
+  const m = message.match(/^\[(?:[\w:]+\]\s+(?=[\w-]{11}:)|Instagram\]\s+)([\w-]+):\s*(.*)$/s)
   return m ? { id: m[1], message: m[2] } : { id: null, message }
 }

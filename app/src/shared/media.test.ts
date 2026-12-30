@@ -124,3 +124,23 @@ describe('escolhas e rótulos', () => {
     expect(sortVideoFormats(VIDEOS, 'mp4').map((f) => f.formatId)).toEqual(['271', '400', '137', '248', '399', '136', '247'])
   })
 })
+
+describe('Instagram', () => {
+  const v1080 = video('dash-1v', 'vp09.00.40.08', 1080, { width: 1080, height: 1920 })
+  const ig = track({ videoId: 'ig:DhYKiFOIybs', videoFormats: [v1080] })
+
+  it('baixa vídeo mesmo com o app em áudio; a escolha da linha prevalece', () => {
+    expect(planDownload(ig, AUDIO)).toMatchObject({ kind: 'video', label: '1080p · vp9', missingQuality: null })
+    expect(choiceKind(ig, AUDIO)).toBe('video')
+    expect(planDownload(ig, AUDIO, 'rule:audio:best').kind).toBe('audio')
+    expect(planDownload(ig, AUDIO, '140').kind).toBe('audio')
+  })
+  it('vídeo vertical: o seletor de reserva limita pela largura', () => {
+    const { format } = planDownload(ig, AUDIO)
+    expect(format).toContain('[width<=1080]')
+    expect(format).not.toContain('height')
+  })
+  it('sem áudio conhecido (vídeo mudo): aceita só o vídeo', () => {
+    expect(planDownload(track({ ...ig, formats: [], bestFormat: null }), AUDIO).format).toContain('dash-1v+ba/dash-1v/bv*')
+  })
+})

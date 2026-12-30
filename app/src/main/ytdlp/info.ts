@@ -1,5 +1,6 @@
 import type { AudioFormat, Availability, VideoFormat } from '@shared/ipc'
 import { markOriginal } from '@shared/tracks'
+import { siteOf } from '@shared/sites'
 
 // Interpretação dos JSONs impressos pelo yt-dlp com `--print "%(.{campos})j"`.
 // Campos nulos são omitidos pelo yt-dlp, por isso tudo é opcional.
@@ -7,8 +8,9 @@ import { markOriginal } from '@shared/tracks'
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-export const thumbnailFor = (videoId: string): string => `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
-export const watchUrl = (videoId: string): string => `https://www.youtube.com/watch?v=${videoId}`
+/** Miniatura com endereço fixo (só o YouTube tem; as do Instagram ficam no banco). */
+export const thumbnailFor = (videoId: string): string =>
+  siteOf(videoId) === 'youtube' ? `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` : ''
 
 /** Campos pedidos na listagem flat. */
 export const FLAT_FIELDS = [

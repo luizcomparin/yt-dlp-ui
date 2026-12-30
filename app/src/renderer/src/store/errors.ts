@@ -38,9 +38,10 @@ export const KIND_LABEL: Record<string, string> = {
   age: 'restrição de idade',
   members: 'só membros',
   premium: 'YouTube Premium',
+  login: 'requer login',
   live: 'ao vivo / estreia',
   network: 'rede',
-  'rate-limit': 'bloqueio do YouTube',
+  'rate-limit': 'bloqueio do site',
   forbidden: 'acesso negado (403)',
   setup: 'configuração',
   unknown: 'desconhecido'

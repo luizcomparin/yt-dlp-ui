@@ -1,4 +1,5 @@
 import { BrowserWindow, Notification } from 'electron'
+import { SITE_NAME, type Site } from '@shared/sites'
 import { getSettings } from '../settings/store'
 
 // Notificações do sistema (R15) e progresso no ícone da barra de tarefas.
@@ -25,8 +26,8 @@ export function notifyQueueFinished(done: number, skipped: number, errors: numbe
   show(errors ? 'Downloads concluídos com erros' : 'Downloads concluídos', parts.join(' · '))
 }
 
-export function notifyCooldown(minutes: number): void {
-  show('Fila pausada pelo YouTube', `O YouTube limitou as requisições. Retomando em ${minutes} min.`)
+export function notifyCooldown(minutes: number, site: Site): void {
+  show(`Fila pausada pelo ${SITE_NAME[site]}`, `O ${SITE_NAME[site]} limitou as requisições. Retomando em ${minutes} min.`)
 }
 
 /** Progresso no ícone da barra de tarefas: 0..1, ou null para esconder. */

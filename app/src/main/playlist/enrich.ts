@@ -1,7 +1,8 @@
 import { run, type RunHandle } from '../runner'
 import { buildEnrichArgs } from '../ytdlp/args'
 import { parseLine } from '../ytdlp/parse'
-import { INFO_FIELDS, parseEnrichInfo, watchUrl, type EnrichedInfo } from '../ytdlp/info'
+import { INFO_FIELDS, parseEnrichInfo, type EnrichedInfo } from '../ytdlp/info'
+import { watchUrl } from '@shared/sites'
 import { classifyError, splitVideoError, type ClassifiedError } from '../ytdlp/errors'
 
 export type EnrichResult =

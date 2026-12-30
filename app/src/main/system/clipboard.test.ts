@@ -5,9 +5,9 @@ vi.mock('electron', () => ({ clipboard: { readText: async () => '' } }))
 vi.mock('../events', () => ({ broadcast: () => {} }))
 vi.mock('../settings/store', () => ({ getSettings: () => ({ clipboardWatch: true }) }))
 
-const { youtubeUrlFrom } = await import('./clipboard')
+const { supportedUrlFrom } = await import('./clipboard')
 
-describe('youtubeUrlFrom', () => {
+describe('supportedUrlFrom', () => {
   it.each([
     ['https://www.youtube.com/playlist?list=PL-A66xQC1W2sRXti4CGn8n0_mNRqO4_E3', true],
     ['  https://www.youtube.com/watch?v=jNQXAC9IVRw&list=PL1  ', true],
@@ -17,8 +17,10 @@ describe('youtubeUrlFrom', () => {
     ['https://www.youtube.com/@canal', false],
     ['veja https://youtu.be/jNQXAC9IVRw', false],
     ['https://vimeo.com/123', false],
+    ['https://www.instagram.com/reel/DhYKiFOIybs/?igsh=x', true],
+    ['https://www.instagram.com/usuario/', false],
     ['texto qualquer', false]
   ])('%s → %s', (text, ok) => {
-    expect(youtubeUrlFrom(text) !== null).toBe(ok)
+    expect(supportedUrlFrom(text) !== null).toBe(ok)
   })
 })

@@ -319,7 +319,7 @@ export function QueuePanel() {
         </div>
         {state?.cooldownUntil && (
           <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-200">
-            O YouTube limitou as requisições. Retomando em <b>{countdown}</b> (ou clique em retomar).
+            O site limitou as requisições. Retomando em <b>{countdown}</b> (ou clique em retomar).
           </div>
         )}
         {state?.paused && pending > 0 && !state.cooldownUntil && <div className="text-xs text-amber-300/80">Fila pausada.</div>}

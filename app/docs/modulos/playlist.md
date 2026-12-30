@@ -26,6 +26,8 @@ playlist:load(url) ──▶ cancela carregamento anterior
   4. "enriched"
 ```
 
+Links do Instagram seguem outro caminho depois do cache (uma extração só): ver [instagram](instagram.md).
+
 **Por que duas etapas:**
 - **Listagem flat:** rápida (~3 s para 100 faixas), mas não traz data de upload nem formatos.
 - **Enriquecimento:** ~1,4 s por vídeo, e traz a data (necessária para ordenar por mais recentes/antigas, R4), o tamanho exato e os formatos de áudio.

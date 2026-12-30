@@ -240,7 +240,7 @@ export const TrackRow = memo(function TrackRow({ rowId, visibleIds, position, to
         />
       </span>
       <PositionCell rowId={rowId} position={position} total={total} playlistIndex={t.index} className={dim} />
-      <img src={t.thumbnail} alt="" loading="lazy" className={`h-8 ${COLS.thumb} shrink-0 rounded-md bg-white/5 object-cover ${dim}`} />
+      <img src={t.thumbnail || undefined} alt="" loading="lazy" className={`h-8 ${COLS.thumb} shrink-0 rounded-md bg-white/5 object-cover ${dim}`} />
       {/* marcas na 2ª linha, junto do canal: o título nunca é espremido por elas */}
       <div className={`min-w-0 flex-1 ${dim}`}>
         {/* com "Numerar arquivos": prévia do nome ("001 - Título"), mesmo número usado no download */}

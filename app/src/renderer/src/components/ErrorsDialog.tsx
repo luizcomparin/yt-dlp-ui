@@ -17,7 +17,7 @@ const CATEGORY: Record<Category, { label: string; cls: string; tip: string }> = 
   block: {
     label: 'Bloqueio',
     cls: 'bg-rose-500/15 text-rose-300',
-    tip: 'O YouTube recusou o pedido. Espere alguns minutos e tente de novo com a proteção "Seguro", ou configure cookies em Configurações › Rede e proteção.'
+    tip: 'O site recusou o pedido. Espere alguns minutos e tente de novo com a proteção "Seguro", ou configure cookies em Configurações › Rede e proteção.'
   },
   unavailable: {
     label: 'Indisponível',
@@ -27,7 +27,7 @@ const CATEGORY: Record<Category, { label: string; cls: string; tip: string }> = 
   restricted: {
     label: 'Restrito',
     cls: 'bg-violet-500/15 text-violet-300',
-    tip: 'O vídeo precisa de uma conta com acesso (idade, membros ou Premium). Configure cookies em Configurações › Rede e proteção.'
+    tip: 'O vídeo precisa de uma conta com acesso (privado, idade, membros ou Premium). Configure cookies em Configurações › Rede e proteção.'
   },
   network: {
     label: 'Rede',
@@ -58,6 +58,7 @@ function categoryOf(kind: string, message = ''): Category {
     case 'age':
     case 'members':
     case 'premium':
+    case 'login':
     case 'restricted':
       return 'restricted'
     case 'network':
