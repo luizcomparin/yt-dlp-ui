@@ -1,8 +1,9 @@
 import { create } from 'zustand'
 import type { QueueEvent, QueueJob, QueueState } from '@shared/ipc'
-import { mediaKey } from '@shared/media'
-import { usePlaylist } from './playlist'
-import { useSettings } from './settings'
+import { mediaKey, planDownload, toEnqueue } from '@shared/media'
+import { unfinishedJob } from '@renderer/lib/queueView'
+import { rowMedia, usePlaylist } from './playlist'
+import { mediaDefaultsOf, useSettings } from './settings'
 import { writeCurrentM3u } from './useVisibleTracks'
 
 interface QueueStore {
@@ -62,12 +63,32 @@ export const useQueue = create<QueueStore>((set) => ({
         }
         case 'archived': {
           // mantém a marca "baixada" da tabela em dia (se for a pasta atual)
-          if (useSettings.getState().settings?.outputDir === e.outputDir) usePlaylist.getState().markArchived([e.videoId], e.media)
+          if (useSettings.getState().settings?.outputDir === e.outputDir) usePlaylist.getState().markArchived([e.videoId], e.media, e.formats)
           return {}
         }
       }
     })
 }))
+
+/**
+ * Muda o formato das faixas (`null` = padrão) e atualiza os itens delas que ainda estão na fila, inclusive o que
+ * está baixando (recomeça). Retorna quantos itens da fila mudaram.
+ */
+export async function changeFormats(rowIds: string[], choice: string | null): Promise<number> {
+  const before = usePlaylist.getState()
+  before.setFormatOverrides(rowIds, choice)
+  const defaults = mediaDefaultsOf(useSettings.getState().settings)
+  const { jobs, byVideo } = useQueue.getState()
+  const changes = rowIds.flatMap((rowId) => {
+    const t = before.tracks[rowId]
+    if (!t) return []
+    const download = toEnqueue(planDownload(t, defaults, choice ?? undefined))
+    // o item pode ser do tipo anterior da linha (áudio que virou vídeo, e vice-versa)
+    const job = unfinishedJob(jobs, byVideo, t.videoId, [download.media, rowMedia(t, before)])
+    return job ? [{ id: job.id, download }] : []
+  })
+  return changes.length ? window.api.queue.setFormat(changes) : 0
+}
 
 /** Fila esvaziou: atualiza as marcas da pasta e, se ligado, gera o M3U da playlist carregada (R10). */
 async function onQueueDrained(): Promise<void> {

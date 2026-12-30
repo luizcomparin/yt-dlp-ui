@@ -25,6 +25,8 @@ export const IpcChannels = {
   queueResumeJob: 'queue:resume-job',
   queueRetryJob: 'queue:retry-job',
   queueRemoveJob: 'queue:remove-job',
+  queueClear: 'queue:clear',
+  queueSetFormat: 'queue:set-format',
   queueClearFinished: 'queue:clear-finished',
   archiveIds: 'archive:ids',
   queueRetryFailed: 'queue:retry-failed',
@@ -218,6 +220,12 @@ export interface QueueJob {
   position: number
   /** Áudio ou vídeo. */
   media: MediaKind
+  /** Expressão `-f` do yt-dlp. */
+  format: string
+  container: VideoContainer | null
+  /** Formato previsto (`DownloadPlan.formatId`) e o rótulo dele ("1080p · h264"); null = não se sabe. */
+  formatId: string | null
+  formatLabel: string | null
   status: JobStatus
   attempts: number
   progress: DownloadProgress | null
@@ -261,6 +269,17 @@ export interface EnqueueDownload {
   /** Expressão `-f`. */
   format: string
   container: VideoContainer | null
+  /** Formato previsto e o rótulo dele; null = não se sabe (seletor genérico). */
+  formatId: string | null
+  label: string | null
+}
+
+/** Formato em que um vídeo foi baixado numa pasta. `formatId` null = não se sabe (downloads antigos). */
+export interface DownloadedFormat {
+  media: MediaKind
+  formatId: string | null
+  label: string | null
+  container: VideoContainer | null
 }
 
 export type QueueEvent =
@@ -269,7 +288,7 @@ export type QueueEvent =
   | { type: 'removed'; ids: string[] }
   | { type: 'state'; state: QueueState }
   /** Um vídeo foi gravado no archive (baixado) — para atualizar a marca "baixada". */
-  | { type: 'archived'; outputDir: string; videoId: string; media: MediaKind }
+  | { type: 'archived'; outputDir: string; videoId: string; media: MediaKind; formats: DownloadedFormat[] }
 
 // ---------- playlist ----------
 
@@ -468,6 +487,8 @@ export interface CookiesTestResult {
 export interface FolderInfo {
   /** Vídeos nos download archives da pasta, como `mediaKey` (áudio: id; vídeo: "video:" + id). */
   archivedIds: string[]
+  /** Formatos em que cada vídeo foi baixado nesta pasta (`mediaKey` → formatos). Ausente = não se sabe. */
+  formats: Record<string, DownloadedFormat[]>
   /** Chaves de nome (shared/duplicates.mediaFileKey: áudio puro, vídeo com "video:") dos arquivos da pasta → nome do arquivo. */
   fileKeys: Record<string, string>
   /** Baixados pelo app em OUTRA pasta (`mediaKey` → pasta). */
@@ -625,9 +646,14 @@ export interface RendererApi {
     /** Enfileira na ordem dada (a ordem visível da tabela). */
     /**
      * Enfileira na ordem dada. Vídeos com job em ERRO na mesma pasta são re-tentados no próprio job
-     * (mantém a posição na fila) em vez de duplicados.
+     * (mantém a posição na fila) em vez de duplicados; os que já esperam em outro formato são atualizados.
      */
-    add(items: EnqueueItem[]): Promise<{ added: number; retried: number; skippedDuplicates: number }>
+    add(items: EnqueueItem[]): Promise<{ added: number; retried: number; updated: number; skippedDuplicates: number }>
+    /**
+     * Troca o formato de jobs não concluídos, mantendo a posição. O que está baixando recomeça no formato novo.
+     * Retorna quantos mudaram.
+     */
+    setFormat(changes: Array<{ id: string; download: EnqueueDownload }>): Promise<number>
     /** Troca o vídeo de um job (substituição), mantendo a posição na fila. */
     replaceJob(id: string, video: { videoId: string; url: string; title: string }): Promise<void>
     pauseAll(): Promise<void>
@@ -637,6 +663,8 @@ export interface RendererApi {
     retryJob(id: string): Promise<void>
     /** Remove da fila; se incompleto, apaga .part e thumbnail. */
     removeJob(id: string): Promise<void>
+    /** Remove todos os jobs com esses status (mesma limpeza do `removeJob`). Retorna quantos. */
+    clear(statuses: JobStatus[]): Promise<number>
     clearFinished(): Promise<void>
     /** Recoloca na fila todos os jobs com erro. Retorna quantos. */
     retryFailed(): Promise<number>

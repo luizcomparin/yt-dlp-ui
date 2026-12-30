@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AudioFormat, Track, VideoFormat } from './ipc'
 import {
-  choiceKind, genericVideoSelector, parseRule, pickVideo, planDownload, ruleChoice, sortVideoFormats, videoQualityLabel, type MediaDefaults
+  choiceKind, labelOfFormat, hasFormat, toEnqueue, genericVideoSelector, parseRule, pickVideo, planDownload, ruleChoice, sortVideoFormats, videoQualityLabel, type MediaDefaults
 } from './media'
 
 const audio = (formatId: string, ext: string, acodec: string, abr: number): AudioFormat => ({
@@ -143,5 +143,37 @@ describe('Instagram', () => {
   })
   it('sem áudio conhecido (vídeo mudo): aceita só o vídeo', () => {
     expect(planDownload(track({ ...ig, formats: [], bestFormat: null }), AUDIO).format).toContain('dash-1v+ba/dash-1v/bv*')
+  })
+})
+
+describe('já baixado neste formato?', () => {
+  const D: MediaDefaults = { mediaType: 'video', audioFormat: 'best', videoQuality: '1080', videoContainer: 'mp4' }
+  const want = toEnqueue(planDownload(track(), D))
+  const have = (over: object) => [{ media: 'video' as const, formatId: '137', label: null, container: 'mp4' as const, ...over }]
+
+  it('mesmo formato sim; outra qualidade ou outro contêiner não', () => {
+    expect(want).toMatchObject({ formatId: '137', label: '1080p · h264' })
+    expect(hasFormat(want, have({}))).toBe(true)
+    expect(hasFormat(want, have({ formatId: '136' }))).toBe(false)
+    expect(hasFormat(want, have({ container: 'mkv' }))).toBe(false)
+    expect(hasFormat(want, [...have({ formatId: '136' }), ...have({})])).toBe(true)
+  })
+  it('no vídeo, o mesmo rótulo vale mesmo com outro format_id', () => {
+    expect(hasFormat(want, have({ formatId: '999', label: '1080p · h264' }))).toBe(true)
+  })
+  it('na dúvida, conta como baixado', () => {
+    expect(hasFormat(want, undefined)).toBe(true)
+    expect(hasFormat(want, have({ formatId: null }))).toBe(true)
+    expect(hasFormat(toEnqueue(planDownload(null, D)), have({ formatId: '136' }))).toBe(true)
+  })
+  it('áudio: opus e m4a são formatos diferentes', () => {
+    const opus = toEnqueue(planDownload(track(), { ...D, mediaType: 'audio' }))
+    expect(opus.formatId).toBe('251')
+    expect(hasFormat(opus, [{ media: 'audio', formatId: '140', label: 'aac 129k', container: null }])).toBe(false)
+  })
+  it('rótulo de um format_id da faixa', () => {
+    expect(labelOfFormat(track(), '136')).toBe('720p · h264')
+    expect(labelOfFormat(track(), '251')).toBe('opus 137k')
+    expect(labelOfFormat(track(), 'x')).toBeNull()
   })
 })

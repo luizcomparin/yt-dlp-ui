@@ -1,6 +1,6 @@
 // O que cada faixa vai baixar: áudio ou vídeo, qual formato, rótulo e tamanho (R1 + vídeo, ADR 0008).
 // Regras puras, compartilhadas entre UI (prévia na tabela) e main (comando do yt-dlp). Testadas em media.test.ts.
-import type { AudioFormat, AudioPreference, MediaKind, Track, VideoContainer, VideoFormat, VideoQuality } from './ipc'
+import type { AudioFormat, AudioPreference, DownloadedFormat, EnqueueDownload, MediaKind, Track, VideoContainer, VideoFormat, VideoQuality } from './ipc'
 import { isPostVideo } from './sites'
 import { formatLabel, formatSelector, pickFormat } from './tracks'
 
@@ -148,6 +148,8 @@ export interface DownloadPlan {
   format: string
   /** Contêiner do vídeo (`--merge-output-format`); null para áudio. */
   container: VideoContainer | null
+  /** Formato que se espera baixar; null = não se sabe (seletor genérico, sem os formatos do vídeo). */
+  formatId: string | null
   /** Rótulo curto do que será baixado ("opus 137k", "1080p · h264"). */
   label: string
   size: number | null
@@ -175,6 +177,7 @@ function audioPlan(t: Track | null, pref: AudioPreference, exact?: AudioFormat):
     kind: 'audio',
     format: exact ? exact.formatId : formatSelector(pref),
     container: null,
+    formatId: f?.formatId ?? null,
     label: f ? formatLabel(f) : 'auto',
     size: f?.filesize ?? t?.sizeBytes ?? null,
     sizeIsEstimate: f ? f.filesizeIsEstimate : (t?.sizeIsEstimate ?? true),
@@ -188,7 +191,7 @@ function videoPlan(t: Track | null, quality: VideoQuality, container: VideoConta
   const formats = t?.videoFormats
   if (!t || !formats || !formats.length) {
     return {
-      kind: 'video', format: generic, container,
+      kind: 'video', format: generic, container, formatId: null,
       label: quality === 'best' ? 'vídeo' : `até ${quality}p`,
       size: null, sizeIsEstimate: true, missingQuality: null,
       // [] = vídeo enriquecido sem formatos de vídeo (ex.: restrito); null = cache antigo
@@ -205,6 +208,7 @@ function videoPlan(t: Track | null, quality: VideoQuality, container: VideoConta
     kind: 'video',
     format: exactVideoSelector(v.formatId, container, fallback),
     container,
+    formatId: v.formatId,
     label: `${videoQualityLabel(v)} · ${videoCodecName(v)}`,
     ...sumSize([v, videoAudio(t, container)]),
     missingQuality: missing ? quality : null,
@@ -225,6 +229,35 @@ export function planDownload(t: Track | null, d: MediaDefaults, choice?: string)
   }
   const rule = parseRule(choice) ?? defaultRuleOf(t, d)
   return rule.kind === 'audio' ? audioPlan(t, rule.pref) : videoPlan(t, rule.quality, d.videoContainer)
+}
+
+/** O plano como a fila recebe. */
+export const toEnqueue = (p: DownloadPlan): EnqueueDownload => ({
+  media: p.kind, format: p.format, container: p.container, formatId: p.formatId, label: p.label
+})
+
+// ---------- já baixado: neste formato ou em outro ----------
+
+const sameFormat = (a: DownloadedFormat, b: DownloadedFormat): boolean =>
+  a.media === b.media &&
+  (!a.container || !b.container || a.container === b.container) &&
+  // no vídeo o rótulo (qualidade + codec) também vale: o format_id pode mudar entre uma consulta e outra.
+  // No áudio não: dublagens têm o mesmo rótulo do original
+  (a.formatId === b.formatId || (a.media === 'video' && !!a.label && a.label === b.label))
+
+/**
+ * O que já foi baixado (`have`) atende ao formato pedido? Na dúvida (formato desconhecido de um dos lados)
+ * responde que sim, para não baixar de novo à toa.
+ */
+export const hasFormat = (want: DownloadedFormat, have: DownloadedFormat[] | undefined): boolean =>
+  !have?.length || want.formatId == null || have.some((h) => h.formatId == null || sameFormat(want, h))
+
+/** Rótulo de um format_id da faixa ("720p · h264"), ou null se ela não o tem. */
+export function labelOfFormat(t: Track, formatId: string): string | null {
+  const v = t.videoFormats?.find((x) => x.formatId === formatId)
+  if (v) return `${videoQualityLabel(v)} · ${videoCodecName(v)}`
+  const a = t.formats.find((x) => x.formatId === formatId)
+  return a ? formatLabel(a) : null
 }
 
 /** Só o tipo (áudio/vídeo) que a faixa vai baixar — barato, para marcas "baixada" e filtros. */

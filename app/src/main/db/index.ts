@@ -129,6 +129,37 @@ const MIGRATIONS: string[] = [
   // 7: miniatura guardada (data: URL) dos sites sem endereço fixo (Instagram, Facebook); NULL = a do YouTube, pelo id
   `
   ALTER TABLE videos ADD COLUMN thumbnail TEXT;
+  `,
+  // 8: em que formato cada arquivo foi baixado; um registro por extensão (arquivos de extensões diferentes convivem).
+  // O formato dos downloads antigos vem do job, se ele ainda estiver na fila e tiver um format_id exato
+  // ("137+ba…", "251"); os seletores genéricos começam com "b" ("bestaudio", "bv*…") e ficam NULL = não se sabe.
+  `
+  ALTER TABLE jobs ADD COLUMN format_id TEXT;
+  ALTER TABLE jobs ADD COLUMN format_label TEXT;
+  UPDATE jobs SET format_id = substr(format, 1, min(instr(format || '+', '+'), instr(format || '/', '/')) - 1)
+    WHERE format NOT LIKE 'b%';
+  CREATE TABLE downloads_new (
+    video_id     TEXT NOT NULL,
+    output_dir   TEXT NOT NULL,
+    media        TEXT NOT NULL DEFAULT 'audio',
+    ext          TEXT NOT NULL,
+    file_path    TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    format_id    TEXT,
+    format_label TEXT,
+    container    TEXT,
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (video_id, output_dir, media, ext)
+  );
+  INSERT INTO downloads_new (video_id, output_dir, media, ext, file_path, title, format_id, container, created_at)
+    SELECT d.video_id, d.output_dir, d.media,
+      lower(replace(d.file_path, rtrim(d.file_path, replace(d.file_path, '.', '')), '')),
+      d.file_path, d.title, j.format_id, j.container, d.created_at
+    FROM downloads d LEFT JOIN jobs j ON j.id = (
+      SELECT id FROM jobs WHERE video_id = d.video_id AND output_dir = d.output_dir AND media = d.media AND status = 'done'
+      ORDER BY finished_at DESC LIMIT 1);
+  DROP TABLE downloads;
+  ALTER TABLE downloads_new RENAME TO downloads;
   `
 ]
 
@@ -153,9 +184,10 @@ export function closeDb(): void {
   db = null
 }
 
-function migrate(d: DatabaseSync): void {
+/** `upTo`: só para testar uma migração a partir de um banco antigo. */
+export function migrate(d: DatabaseSync, upTo = MIGRATIONS.length): void {
   const { user_version: current } = d.prepare('PRAGMA user_version').get() as { user_version: number }
-  for (let v = current; v < MIGRATIONS.length; v++) {
+  for (let v = current; v < upTo; v++) {
     transaction(d, () => {
       d.exec(MIGRATIONS[v])
       d.exec(`PRAGMA user_version = ${v + 1}`)

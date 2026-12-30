@@ -88,7 +88,7 @@ Com **"Numerar arquivos na ordem escolhida"** ligado (configurações), o títul
 
 | Modo | Quais linhas mostram número | Número |
 |---|---|---|
-| **Por download** (`batch`, padrão) | Só as que viram arquivo novo no próximo "Baixar selecionadas": selecionadas, visíveis, disponíveis, ainda não baixadas e fora da fila (as com erro são re-tentadas com o nome antigo) | 1…N dentro desse lote, na ordem visível; largura pelo N |
+| **Por download** (`batch`, padrão) | Só as que viram arquivo novo no próximo "Baixar selecionadas": selecionadas, visíveis, disponíveis, ainda não baixadas e fora da fila (as com erro e as já baixadas em outro formato mantêm o nome antigo) | 1…N dentro desse lote, na ordem visível; largura pelo N |
 | **Pela posição** (`position`) | Todas | Posição da coluna #; largura pelo total da playlist |
 
 - **Por download, o número muda** com a seleção, os filtros, a busca e o andamento da fila: é uma prévia do próximo lote, não um número fixo da faixa.
@@ -112,7 +112,7 @@ Com **"Numerar arquivos na ordem escolhida"** ligado (configurações), o títul
 | Situação | Comportamento |
 |---|---|
 | Faixas novas | Entram **marcadas**, exceto as indisponíveis e as **já baixadas** (archive da pasta, R9) |
-| "só não baixadas" | Seleciona as visíveis que não estão no archive |
+| "só não baixadas" | Seleciona as visíveis que não estão na pasta, ou que estão em outro formato |
 | Faixa que se revela indisponível no enriquecimento | É desmarcada |
 | Shift + clique | Aplica o mesmo valor ao intervalo, **na ordem visível** |
 | Tamanho do checkbox | 18 px (maior que o nativo, `CHECKBOX` em `TrackRow.tsx`), na linha e no cabeçalho. A coluna tem só a largura do checkbox (`COLS.check`) |
@@ -121,7 +121,7 @@ Com **"Numerar arquivos na ordem escolhida"** ligado (configurações), o títul
 
 A barra inferior mostra a contagem, a duração e o tamanho total das selecionadas.
 
-**"Baixar selecionadas (N)"**: N conta só as selecionadas que **ainda não** estão na fila (pendentes/concluídas) nem baixadas. Faixas com erro contam: são re-tentadas na mesma posição. Com N = 0, o botão fica desabilitado. O tamanho aparece com `~` se algum valor for estimado.
+**"Baixar selecionadas (N)"**: N conta só as selecionadas que **ainda não** estão na fila (pendentes/concluídas) nem baixadas no formato pedido. Contam também as com erro (re-tentadas na mesma posição), as que esperam na fila em outro formato (atualizadas no lugar) e as já baixadas em outro formato. Com N = 0, o botão fica desabilitado. O tamanho aparece com `~` se algum valor for estimado.
 
 ## Formato (R1 + vídeo)
 **Tipo padrão** (`settings.mediaType`): **Áudio** (padrão) ou **Vídeo**. Fica na coluna lateral e nas Configurações (`MediaPicker`). As regras de escolha estão em [media](media.md) e na [ADR 0008](../decisoes/0008-video-e-formato-por-faixa.md).
@@ -172,7 +172,7 @@ Visual definido na [ADR 0007](../decisoes/0007-visual-coluna-enxuta-e-modal.md).
 - **Dependências:** uma linha de status no pé da coluna lateral ("yt-dlp · ffmpeg · deno prontos" ou "faltando: …"), com o link "gerenciar"/"instalar", que abre o modal na aba Dependências. Se faltar yt-dlp ou ffmpeg, o modal abre sozinho nessa aba (uma vez por abertura do app).
 - **Cabeçalho da lista:** título, resumo colorido (faixas · baixadas em verde · indisponíveis em âmbar · "listando…" em azul com spinner), "Atualizar tudo"/"Parar" e "Limpar lista". Os chips de cada link (com o × para tirar um link) foram removidos: com vários links, o título mostra "N links na lista".
 - **Barra de filtros:** busca, "Ordenar" e o filtro de disponibilidade como **abas** (Disponíveis, Todas, Precisam trocar; Substituídas e Erros só aparecem quando têm faixas). O formato padrão saiu daqui e foi para a coluna lateral e o modal.
-- **Coluna "Estado"** na tabela: a marca de download (na fila, baixando N% com barra de progresso, pausado, erro, baixada, já existe na pasta, baixada em outra pasta) e a de disponibilidade (privado, removido, indisponível, restrito). A marca "⇄ substituída" continua na 2ª linha, junto do canal.
+- **Coluna "Estado"** na tabela: a marca de download (na fila, baixando N% com barra de progresso, pausado, erro, baixada, já tem em outro formato, já existe na pasta, baixada em outra pasta) e a de disponibilidade (privado, removido, indisponível, restrito). A marca "⇄ substituída" continua na 2ª linha, junto do canal.
 - **Coluna "Publicado"** se esconde quando a área da tabela fica estreita (container query `@4xl`).
 - **↓ de cada linha** aparece ao passar o mouse.
 - **Rodapé da lista:** contagem e totais da seleção; grupo "Marcar: visíveis / nenhuma / só não baixadas / inverter"; M3U; e só **Baixar selecionadas** com destaque. Avisos (faixas adicionadas, M3U salvo) aparecem numa faixa verde acima do rodapé.

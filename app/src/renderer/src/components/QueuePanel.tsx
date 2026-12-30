@@ -17,6 +17,7 @@ import {
   type QueueItem,
   type QueueSort,
   stickyHeader,
+  UNFINISHED,
   type SectionOverride
 } from '@renderer/lib/queueView'
 import { Icon, ui } from './ui'
@@ -34,6 +35,20 @@ export const JOB_STATUS: Record<JobStatus, { label: string; cls: string }> = {
 const estimateHeight = (status: JobStatus | undefined): number => (status === 'running' ? 92 : status === 'error' ? 110 : 34)
 
 const iconBtn = 'rounded p-1 text-white/40 hover:bg-white/10 hover:text-white'
+
+/** Remove da fila tudo que está nesses status, com confirmação. */
+function removeAll(statuses: JobStatus[], count: number, what: string): void {
+  const items = count === 1 ? '1 item' : `${count} itens`
+  if (confirm(`Remover ${items} da fila (${what})?\n\nDownloads incompletos são apagados. Os arquivos já baixados ficam, e dá para adicionar as faixas de novo pela lista.`))
+    void window.api.queue.clear(statuses)
+}
+
+/** Seções com "Remover todos" no cabeçalho. */
+const REMOVABLE: Partial<Record<QueueGroup, { status: JobStatus; what: string }>> = {
+  queued: { status: 'queued', what: 'na fila' },
+  paused: { status: 'paused', what: 'pausados' },
+  error: { status: 'error', what: 'com erro' }
+}
 
 /** Contagem regressiva da pausa anti-bloqueio. */
 function useCountdown(until: number | null): string | null {
@@ -89,8 +104,8 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
     </span>
   )
   const title = (cls: string): ReactNode => (
-    <span className={`min-w-0 flex-1 truncate ${cls}`} title={j.filePath ?? j.title}>
-      {j.media === 'video' && <span className="mr-1.5 rounded bg-violet-500/15 px-1 text-[10px] text-violet-300">vídeo</span>}
+    <span className={`min-w-0 flex-1 truncate ${cls}`} title={[j.filePath ?? j.title, j.formatLabel && `Formato: ${j.formatLabel}`].filter(Boolean).join('\n')}>
+      {j.media === 'video' && <span className="mr-1.5 rounded bg-violet-500/15 px-1 text-[10px] text-violet-300">{j.formatLabel ?? 'vídeo'}</span>}
       {j.title}
     </span>
   )
@@ -229,6 +244,7 @@ const itemKey = (item: QueueItem): string => (item.kind === 'job' ? item.id : `$
 /** Cabeçalho de uma seção (clicável para abrir/fechar), com a ação da seção à direita. */
 function SectionHeader({ group, count, open, onToggle }: { group: QueueGroup; count: number; open: boolean; onToggle: () => void }) {
   const g = QUEUE_GROUPS.find((x) => x.id === group)!
+  const removable = REMOVABLE[group]
   return (
     <div className="flex h-8.5 items-center gap-1 px-2.5">
       <button
@@ -244,6 +260,15 @@ function SectionHeader({ group, count, open, onToggle }: { group: QueueGroup; co
       {group === 'error' && count > 0 && (
         <button className={ui.ghost} onClick={() => void window.api.queue.retryFailed()} title="Recoloca todas as falhas na fila, cada uma na sua posição">
           Tentar todas
+        </button>
+      )}
+      {removable && count > 0 && (
+        <button
+          className={`${ui.ghost} hover:bg-rose-500/15 hover:text-rose-300`}
+          onClick={() => removeAll([removable.status], count, removable.what)}
+          title={`Remove da fila todos os itens ${removable.what}`}
+        >
+          Remover todos
         </button>
       )}
       {group === 'done' && count > 0 && (
@@ -299,6 +324,7 @@ export function QueuePanel() {
 
   const c = state?.counts
   const pending = c ? c.queued + c.running : 0
+  const unfinished = c ? UNFINISHED.reduce((n, s) => n + c[s], 0) : 0
 
   return (
     <div className="flex h-full flex-col">
@@ -329,6 +355,15 @@ export function QueuePanel() {
               <option key={o.id} value={o.id}>{o.label}</option>
             ))}
           </select>
+          <span className="flex-1" />
+          <button
+            className={`${ui.ghost} hover:bg-rose-500/15 hover:text-rose-300`}
+            disabled={unfinished === 0}
+            onClick={() => removeAll(UNFINISHED, unfinished, 'baixando, na fila, pausados e com erro')}
+            title="Remove da fila tudo que ainda não terminou (os concluídos e os arquivos baixados ficam)"
+          >
+            <Icon name="trash" size={12} /> Esvaziar fila
+          </button>
         </div>
       </div>
 
