@@ -5,7 +5,7 @@ import { matchingPreset, presetValuesFrom, presetValuesOf, upsertPreset } from '
 const settings: Settings = {
   outputDir: 'C:\\Music', outputTemplate: '%(title)s.%(ext)s', cropThumbnail: true, audioFormat: 'best', mediaType: 'audio', videoQuality: '1080', videoContainer: 'mp4', ffmpegPath: null,
   ytdlpChannel: 'stable', extraArgs: '', antiBlock: 'safe', limitRate: '', numberFiles: false, numberMode: 'batch',
-  cookiesBrowser: '', cookiesProfile: '', cookiesFile: '', presets: [], autoM3u: true, orderFileDates: true, clipboardWatch: true, notifyOnFinish: true
+  cookiesBrowser: '', cookiesProfile: '', cookiesFile: '', presets: [], autoM3u: true, orderFileDates: true, clipboardWatch: true, clipboardAutoLoad: false, notifyOnFinish: true
 }
 
 describe('presets', () => {

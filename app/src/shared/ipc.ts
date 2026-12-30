@@ -133,8 +133,10 @@ export interface Settings {
   autoM3u: boolean
   /** Ao gerar o M3U, ajusta as datas (criação/modificação) dos arquivos na ordem da playlist. */
   orderFileDates: boolean
-  /** Oferece carregar links do YouTube copiados (R11). */
+  /** Oferece carregar links copiados (R11). */
   clipboardWatch: boolean
+  /** Adiciona os links copiados à lista sem perguntar; vale mesmo com `clipboardWatch` desligado. */
+  clipboardAutoLoad: boolean
   /** Notificação do sistema ao terminar a fila ou pausar por bloqueio (R15). */
   notifyOnFinish: boolean
 }

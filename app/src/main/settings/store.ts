@@ -27,6 +27,7 @@ const defaults = (): Settings => ({
   autoM3u: true,
   orderFileDates: true,
   clipboardWatch: true,
+  clipboardAutoLoad: false,
   notifyOnFinish: true
 })
 

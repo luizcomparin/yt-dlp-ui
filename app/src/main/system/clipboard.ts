@@ -33,7 +33,8 @@ async function poll(): Promise<void> {
     }
     if (text === last) return
     last = text
-    if (!getSettings().clipboardWatch) return
+    const { clipboardWatch, clipboardAutoLoad } = getSettings()
+    if (!clipboardWatch && !clipboardAutoLoad) return
     const url = supportedUrlFrom(text)
     if (url) broadcast(IpcChannels.clipboardUrl, url)
   } catch {

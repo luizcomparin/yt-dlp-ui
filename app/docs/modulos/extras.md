@@ -40,7 +40,11 @@ Com `orderFileDates` ligado (padrão; "Ajustar datas dos arquivos na ordem da pl
   - aparece um aviso no canto superior direito: "Link do YouTube (ou do Instagram, ou do Facebook) copiado — Carregar / ignorar";
   - o aviso some em 20 s;
   - links iguais à playlist já carregada são ignorados.
-- **Desligar:** opção "Oferecer carregar links copiados" nas configurações.
+- **Adicionar automaticamente** (`clipboardAutoLoad`, desligado por padrão; chave "Adicionar links copiados" na coluna lateral e em Configurações):
+  - o link entra direto na lista, como se clicasse em Carregar, sem o aviso; o download não começa sozinho;
+  - vale mesmo com o aviso desligado;
+  - com a janela "substituir faixa" aberta, o app só mostra o aviso, porque o link costuma ser para ela.
+- **Desligar:** opção "Oferecer carregar links copiados" nas configurações (e a automática, se ligada).
 
 ## R14 — Duplicadas
 `refreshFolder(outputDir)` (chamado ao carregar playlist, trocar de pasta e esvaziar a fila) consulta `library:folder-info`:

@@ -82,6 +82,20 @@ export function Sidebar({ openSettings }: { openSettings(tab?: SettingsTab): voi
           )}
         </section>
 
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className={ui.label}>Adicionar links copiados</h3>
+            <Toggle label="Adicionar links copiados à lista automaticamente" checked={settings.clipboardAutoLoad} onChange={(v) => void save({ clipboardAutoLoad: v })} />
+          </div>
+          <p className={ui.help}>
+            {settings.clipboardAutoLoad
+              ? 'Links copiados entram na lista sem perguntar.'
+              : settings.clipboardWatch
+                ? 'Desligado: o app pergunta a cada link copiado.'
+                : 'Desligado: links copiados são ignorados.'}
+          </p>
+        </section>
+
         <button
           className="flex w-full items-center justify-between rounded-md border border-white/10 bg-white/4 px-2.5 py-2 text-xs text-white/80 hover:bg-white/8 hover:text-white"
           onClick={() => openSettings()}
