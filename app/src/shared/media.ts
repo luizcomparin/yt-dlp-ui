@@ -1,7 +1,7 @@
 // O que cada faixa vai baixar: áudio ou vídeo, qual formato, rótulo e tamanho (R1 + vídeo, ADR 0008).
 // Regras puras, compartilhadas entre UI (prévia na tabela) e main (comando do yt-dlp). Testadas em media.test.ts.
 import type { AudioFormat, AudioPreference, MediaKind, Track, VideoContainer, VideoFormat, VideoQuality } from './ipc'
-import { siteOf } from './sites'
+import { isPostVideo } from './sites'
 import { formatLabel, formatSelector, pickFormat } from './tracks'
 
 /** Configurações que definem o padrão de cada faixa. */
@@ -52,9 +52,9 @@ export function parseRule(choice: string | undefined): MediaRule | null {
 export const defaultRule = (d: MediaDefaults): MediaRule =>
   d.mediaType === 'video' ? { kind: 'video', quality: d.videoQuality } : { kind: 'audio', pref: d.audioFormat }
 
-/** Tipo padrão de um vídeo: o das configurações, exceto no Instagram, que é sempre vídeo (ADR 0010). */
+/** Tipo padrão de um vídeo: o das configurações, exceto no Instagram e no Facebook, que é sempre vídeo (ADR 0010). */
 export const defaultMediaFor = (videoId: string, d: MediaDefaults): MediaKind =>
-  siteOf(videoId) === 'instagram' ? 'video' : d.mediaType
+  isPostVideo(videoId) ? 'video' : d.mediaType
 
 const defaultRuleOf = (t: Track | null, d: MediaDefaults): MediaRule =>
   defaultRule(t ? { ...d, mediaType: defaultMediaFor(t.videoId, d) } : d)

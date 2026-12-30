@@ -58,7 +58,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IpcChannels.shellShowItem, (_e, path: string) => shell.showItemInFolder(path))
   ipcMain.handle(IpcChannels.shellOpenExternal, async (_e, url: string) => {
     // só links dos sites suportados: a UI não deve conseguir abrir URLs arbitrárias
-    if (/^https:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be|instagram\.com)\//i.test(url)) await shell.openExternal(url)
+    if (/^https:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be|instagram\.com|facebook\.com)\//i.test(url)) await shell.openExternal(url)
   })
   ipcMain.handle(IpcChannels.shellOpenPath, async (_e, path: string) => {
     // só pastas existentes (nunca executa arquivos)

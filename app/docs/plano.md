@@ -236,7 +236,8 @@ Desligado, a capa mantém a proporção original (16:9).
 | A10 | Fila separada em seções colapsáveis por status (Baixando, Na fila, Erros, Concluídos), vazias fechadas por padrão, no lugar das abas de filtro; cabeçalho da seção fixo no topo ao rolar. Ver [modulos/queue.md](modulos/queue.md#seções-e-ordenação-painel-da-fila) e [ADR 0009](decisoes/0009-fila-em-secoes.md) ✅ |
 | A11 | Excluir faixa da lista (🗑 na linha e "Excluir" na barra de seleção; lembrada por link, não volta ao recarregar; "restaurar" no cabeçalho) e checkbox de seleção maior. Ver [modulos/ui-playlist.md](modulos/ui-playlist.md#excluir-faixas) ✅ |
 | A12 | Copiar o link da faixa (🔗 na linha, sem disparar o aviso de link copiado) e coluna do checkbox mais estreita. Ver [modulos/ui-playlist.md](modulos/ui-playlist.md#lista-com-vários-links) ✅ |
-| A13 | Baixar posts e reels do Instagram (um vídeo por post), sempre como vídeo por padrão. Ver [modulos/instagram.md](modulos/instagram.md) e [ADR 0010](decisoes/0010-instagram.md) ✅ |
+| A13 | Baixar posts e reels do Instagram (um vídeo por post), sempre como vídeo por padrão. Ver [modulos/posts.md](modulos/posts.md) e [ADR 0010](decisoes/0010-instagram.md) ✅ |
+| A14 | Baixar vídeos e reels do Facebook (`/reel/`, `/watch`, `/<página>/videos/`), pelo mesmo caminho do Instagram. Ver [modulos/posts.md](modulos/posts.md) e [ADR 0011](decisoes/0011-facebook.md) ✅ |
 | A1 | Substituir faixa indisponível por outro vídeo (link ou busca), mantendo a posição. Ver [modulos/replace.md](modulos/replace.md) ✅ |
 
 ## 8. Decisões
@@ -247,7 +248,7 @@ Desligado, a capa mantém a proporção original (16:9).
 | Exportar para CD | CD de MP3 e/ou de áudio, cópias separadas, 320 kbps, gravação por ferramenta externa: ver [decisoes/0004-exportar-cd.md](decisoes/0004-exportar-cd.md). |
 | Distribuição | Pública e gratuita: GitHub Releases (gerado pelo Actions) + página no GitHub Pages, sem assinatura de código: ver [decisoes/0003-distribuicao-github.md](decisoes/0003-distribuicao-github.md). |
 | Atualização do app | Aviso de versão nova no rodapé + link de download, sem `electron-updater`: ver [decisoes/0005-aviso-versao-nova.md](decisoes/0005-aviso-versao-nova.md). |
-| Outros sites | Instagram (posts e reels) por um módulo de sites, com id prefixado; não é "qualquer site do yt-dlp": ver [decisoes/0010-instagram.md](decisoes/0010-instagram.md). |
+| Outros sites | Instagram (posts e reels) e Facebook (vídeos e reels) por um módulo de sites, com id prefixado; não é "qualquer site do yt-dlp": ver [decisoes/0010-instagram.md](decisoes/0010-instagram.md) e [decisoes/0011-facebook.md](decisoes/0011-facebook.md). |
 | Vários links | Carregar um link soma as faixas à lista (um carregamento por vez; link novo interrompe o enriquecimento e o retoma depois): ver [decisoes/0006-lista-com-varios-links.md](decisoes/0006-lista-com-varios-links.md). |
 | Stack | Electron + React + TypeScript (Zustand, Tailwind, electron-vite, electron-builder): ver [decisoes/0001-stack.md](decisoes/0001-stack.md). |
 | Banco | SQLite via `node:sqlite` embutido, sem módulo nativo: ver [decisoes/0002-sqlite.md](decisoes/0002-sqlite.md). |

@@ -30,7 +30,7 @@ Persistir o cache de playlists e vídeos em `%APPDATA%\yt-dlp UI\app.db` (SQLite
 
 **Migração 6 (vídeo):** `videos.video_formats_json` (formatos de vídeo; `NULL` = enriquecido antes, `Track.videoFormats = null`); `jobs.media` e `jobs.container`; `downloads` recriada com `media` na chave `(video_id, output_dir, media)`, com as linhas antigas como `audio`. Ver [ADR 0008](../decisoes/0008-video-e-formato-por-faixa.md).
 
-**Migração 7 (Instagram):** `videos.thumbnail`, a miniatura guardada como `data:` URL (`NULL` = endereço fixo do YouTube, pelo id). Vídeos do Instagram têm id `ig:<código>`. Ver [ADR 0010](../decisoes/0010-instagram.md).
+**Migração 7 (Instagram):** `videos.thumbnail`, a miniatura guardada como `data:` URL (`NULL` = endereço fixo do YouTube, pelo id). Vídeos do Instagram têm id `ig:<código>`; os do Facebook, `fb:<id>`, e também guardam a miniatura. Ver [ADR 0010](../decisoes/0010-instagram.md) e [ADR 0011](../decisoes/0011-facebook.md).
 
 ## Regras de atualização
 | Situação | Comportamento |

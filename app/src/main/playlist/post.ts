@@ -1,20 +1,27 @@
 import { nativeImage } from 'electron'
 import type { PlaylistInfo } from '@shared/ipc'
-import { instagramTitle, instagramVideoId, watchUrl } from '@shared/sites'
+import { postTitle, postVideoId, watchUrl, type PostSite } from '@shared/sites'
 import { run, type RunHandle } from '../runner'
 import { buildPostArgs } from '../ytdlp/args'
 import { FLAT_FIELDS, INFO_FIELDS, parseEnrichInfo, parseFlatEntry, type EnrichedInfo, type FlatEntry } from '../ytdlp/info'
 import { parseLine } from '../ytdlp/parse'
 
-// Posts e reels do Instagram com um vídeo (ADR 0010). Diferente do YouTube, não há listagem rápida:
+// Posts com um vídeo do Instagram (ADR 0010) e do Facebook (ADR 0011). Diferente do YouTube, não há listagem rápida:
 // uma extração só já traz título, formatos e miniatura.
 
-export const UNSUPPORTED_INSTAGRAM_LINK = 'Do Instagram, só links de posts e reels (instagram.com/p/… ou /reel/…) são suportados.'
-const CAROUSEL = 'Esse post do Instagram é um carrossel (vários itens). Por enquanto, só posts com um único vídeo são suportados.'
+export const UNSUPPORTED_LINK: Record<PostSite, string> = {
+  instagram: 'Do Instagram, só links de posts e reels (instagram.com/p/… ou /reel/…) são suportados.',
+  facebook:
+    'Do Facebook, só links de vídeos e reels (facebook.com/reel/…, /watch?v=… ou /página/videos/…) são suportados. Se for um link de compartilhamento (fb.watch ou /share/), abra no navegador e copie o endereço completo.'
+}
+const MULTIPLE: Record<PostSite, string> = {
+  instagram: 'Esse post do Instagram é um carrossel (vários itens). Por enquanto, só posts com um único vídeo são suportados.',
+  facebook: 'Esse post do Facebook tem vários vídeos. Por enquanto, só posts com um único vídeo são suportados.'
+}
 
 const FIELDS = [...new Set([...FLAT_FIELDS, ...INFO_FIELDS, 'description', 'thumbnail'])]
 
-export interface InstagramPost {
+export interface Post {
   flat: FlatEntry
   info: EnrichedInfo
   playlist: PlaylistInfo
@@ -23,13 +30,13 @@ export interface InstagramPost {
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 
-/** Converte o JSON do yt-dlp; `url` é o link que o usuário colou. Lança erro legível se for carrossel. */
-export function parseInstagramPost(j: Record<string, unknown>, url: string): InstagramPost | null {
+/** Converte o JSON do yt-dlp; `url` é o link que o usuário colou. Lança erro legível se o post tiver vários itens. */
+export function parsePost(j: Record<string, unknown>, url: string, site: PostSite): Post | null {
   const code = str(j.id)
   if (!code) return null
-  if (j.playlist_id) throw new Error(CAROUSEL)
-  const id = instagramVideoId(code)
-  const title = instagramTitle(str(j.channel) ?? str(j.uploader), str(j.description), code)
+  if (j.playlist_id) throw new Error(MULTIPLE[site])
+  const id = postVideoId(site, code)
+  const title = postTitle(site, str(j.channel) ?? str(j.uploader), str(j.description), code)
   const flat = parseFlatEntry({ ...j, id, title })
   const info = parseEnrichInfo({ ...j, id })
   if (!flat || !info) return null
@@ -49,8 +56,8 @@ export interface PostResult {
   warnings: string[]
 }
 
-/** Extrai o post pelo código. Num carrossel, fica com o 1º item (basta para reconhecê-lo). */
-export function extractPost(ytdlp: string, denoPath: string | null, code: string, extraArgs: string[]): { handle: RunHandle; result: Promise<PostResult> } {
+/** Extrai o post pelo `videoId`. Num carrossel, fica com o 1º item (basta para reconhecê-lo). */
+export function extractPost(ytdlp: string, denoPath: string | null, videoId: string, extraArgs: string[]): { handle: RunHandle; result: Promise<PostResult> } {
   const data: Array<Record<string, unknown>> = []
   const errors: string[] = []
   const warnings: string[] = []
@@ -60,7 +67,7 @@ export function extractPost(ytdlp: string, denoPath: string | null, code: string
     else if (p.type === 'error') errors.push(p.message)
     else if (p.type === 'warning') warnings.push(p.message)
   }
-  const handle = run(ytdlp, buildPostArgs(watchUrl(instagramVideoId(code)), FIELDS, denoPath, extraArgs), { onStdout: onLine, onStderr: onLine })
+  const handle = run(ytdlp, buildPostArgs(watchUrl(videoId), FIELDS, denoPath, extraArgs), { onStdout: onLine, onStderr: onLine })
   const result = handle.done.then(({ code: exit, killed }) => ({
     cancelled: killed,
     data: data[0] ?? null,
@@ -71,7 +78,7 @@ export function extractPost(ytdlp: string, denoPath: string | null, code: string
 }
 
 /**
- * Miniatura reduzida como `data:` URL, para guardar no banco: o endereço do Instagram expira em dias
+ * Miniatura reduzida como `data:` URL, para guardar no banco: o endereço original expira em dias
  * e a CSP da janela não carrega imagens de outros sites. `null` se não der (a faixa fica sem miniatura).
  */
 export async function fetchThumbnail(url: string): Promise<string | null> {

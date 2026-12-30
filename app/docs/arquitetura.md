@@ -48,7 +48,7 @@ app/
 | ytdlp (args/parser) | `ytdlp/` | [ytdlp-args](modulos/ytdlp-args.md) | 1 |
 | db | `db/` | [db](modulos/db.md) | 2 |
 | playlist (o "metadata" do plano) | `playlist/` | [playlist](modulos/playlist.md) | 2 |
-| instagram (posts e reels) | `playlist/instagram.ts` | [instagram](modulos/instagram.md) | pós-8 |
+| posts (Instagram e Facebook) | `playlist/post.ts` | [posts](modulos/posts.md) | pós-8 |
 | substituir faixa | `playlist/replace.ts` | [replace](modulos/replace.md) | pós-8 |
 | queue (fila de download) | `queue/` | [queue](modulos/queue.md) | 4 |
 | errors (log de erros) | `errors/` | [errors](modulos/errors.md) | 5 |
@@ -65,7 +65,7 @@ app/
 |---|---|
 | `ipc.ts` | Contrato de IPC: canais, tipos (`Track`, `Settings`…) |
 | `tracks.ts` | Regras puras de ordenação, filtro e escolha de formato, usadas pela UI e pelo main ([ui-playlist](modulos/ui-playlist.md)) |
-| `sites.ts` | O que muda entre YouTube e Instagram: link, id, título, nome do arquivo ([instagram](modulos/instagram.md)) |
+| `sites.ts` | O que muda entre YouTube, Instagram e Facebook: link, id, título, nome do arquivo ([posts](modulos/posts.md)) |
 | `m3u.ts`, `duplicates.ts` | Geração de M3U e chave de nome para duplicadas ([extras](modulos/extras.md)) |
 | `presets.ts` | Regras puras dos presets ([settings](modulos/settings.md#presets)) |
 | `csv.ts` | Geração de CSV para o Excel pt-BR ([errors](modulos/errors.md)) |

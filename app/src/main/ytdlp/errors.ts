@@ -33,6 +33,8 @@ const RULES: Array<{ re: RegExp; kind: ErrorKind; availability: Availability | n
   // Instagram: post privado, restrito ou acesso anônimo limitado. Antes do rate-limit porque o texto
   // cita "rate-limit reached or login required", e insistir sem cookies não resolve.
   { re: /empty media response|rate-limit reached or login required|only available for registered users/i, kind: 'login', availability: 'restricted', transient: false, reason: 'requer login (configure cookies em Configurações › Rede e proteção)' },
+  // Facebook: a mesma mensagem para vídeo privado, inexistente ou que exige login
+  { re: /no video found/i, kind: 'login', availability: 'restricted', transient: false, reason: 'vídeo não encontrado ou requer login (configure cookies em Configurações › Rede e proteção)' },
   { re: /there is no video in this post|no video formats found/i, kind: 'unavailable', availability: 'unavailable', transient: false, reason: 'não há vídeo nesse link' },
   // 403 no download: o site recusou/expirou o link do arquivo de áudio. Temporário — costuma resolver tentando de novo.
   { re: /HTTP Error 403|403: Forbidden/i, kind: 'forbidden', availability: null, transient: true, reason: 'acesso negado pelo site (403), temporário' },
@@ -76,10 +78,10 @@ export function loadErrorMessage(raw: string | null, site: Site = 'youtube'): st
 
 /**
  * Extrai o ID do vídeo de uma mensagem de erro do yt-dlp.
- * Os do YouTube têm 11 caracteres; no Instagram o tamanho varia.
+ * Os do YouTube têm 11 caracteres; no Instagram e no Facebook o tamanho varia.
  * Ex.: "[youtube] aaaaaaaaaaa: This video is unavailable" → { id, message }
  */
 export function splitVideoError(message: string): { id: string | null; message: string } {
-  const m = message.match(/^\[(?:[\w:]+\]\s+(?=[\w-]{11}:)|Instagram\]\s+)([\w-]+):\s*(.*)$/s)
+  const m = message.match(/^\[(?:[\w:]+\]\s+(?=[\w-]{11}:)|(?:Instagram|facebook)\]\s+)([\w-]+):\s*(.*)$/s)
   return m ? { id: m[1], message: m[2] } : { id: null, message }
 }

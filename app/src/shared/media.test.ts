@@ -132,6 +132,7 @@ describe('Instagram', () => {
   it('baixa vídeo mesmo com o app em áudio; a escolha da linha prevalece', () => {
     expect(planDownload(ig, AUDIO)).toMatchObject({ kind: 'video', label: '1080p · vp9', missingQuality: null })
     expect(choiceKind(ig, AUDIO)).toBe('video')
+    expect(choiceKind(track({ videoId: 'fb:170797' }), AUDIO)).toBe('video')
     expect(planDownload(ig, AUDIO, 'rule:audio:best').kind).toBe('audio')
     expect(planDownload(ig, AUDIO, '140').kind).toBe('audio')
   })

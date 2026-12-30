@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { IpcChannels, type EnqueueDownload, type EnqueueItem, type JobStatus, type QueueEvent, type QueueJob, type QueueState } from '@shared/ipc'
 import { antiBlockArgs, backoffMs, PROFILES } from '@shared/antiblock'
 import { defaultMediaFor, mediaKey, planDownload } from '@shared/media'
-import { siteOf, siteTemplate, type Site } from '@shared/sites'
+import { isPostVideo, siteOf, siteTemplate, type Site } from '@shared/sites'
 import { broadcast } from '../events'
 import { getSettings } from '../settings/store'
 import { resolveToolPaths } from '../deps'
@@ -350,8 +350,8 @@ async function start(j: StoredJob): Promise<void> {
 
   const args = buildDownloadArgs({
     url: j.url,
-    // o título do yt-dlp ("Video by autor") se repete: grava o da lista
-    title: siteOf(j.videoId) === 'instagram' ? j.title : undefined,
+    // o título do yt-dlp não serve nos sites de posts (ver postTitle): grava o da lista
+    title: isPostVideo(j.videoId) ? j.title : undefined,
     format: j.format,
     media: j.media,
     container: j.container,

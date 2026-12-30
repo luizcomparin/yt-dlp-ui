@@ -9,7 +9,7 @@ import { run } from '../runner'
 import { buildEnrichArgs, buildListArgs, cookieArgs } from '../ytdlp/args'
 import { parseLine } from '../ytdlp/parse'
 import { FLAT_FIELDS, INFO_FIELDS, parseEnrichInfo, parseFlatEntry, parseYoutubeUrl, thumbnailFor } from '../ytdlp/info'
-import { isInstagramUrl, watchUrl } from '@shared/sites'
+import { siteOfUrl, watchUrl } from '@shared/sites'
 import { classifyError, splitVideoError } from '../ytdlp/errors'
 
 // Substituição de faixas indisponíveis por outro vídeo, mantendo a posição na playlist.
@@ -50,7 +50,7 @@ export async function searchVideos(query: string): Promise<SearchResult[]> {
 function videoIdFrom(input: string): string | null {
   const s = input.trim()
   if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s
-  return isInstagramUrl(s) ? null : parseYoutubeUrl(s).videoId
+  return siteOfUrl(s) === 'youtube' ? parseYoutubeUrl(s).videoId : null
 }
 
 /**
