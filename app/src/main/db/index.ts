@@ -125,6 +125,10 @@ const MIGRATIONS: string[] = [
     SELECT video_id, output_dir, 'audio', file_path, title, created_at FROM downloads;
   DROP TABLE downloads;
   ALTER TABLE downloads_new RENAME TO downloads;
+  `,
+  // 7: miniatura guardada (data: URL) dos sites sem endereço fixo (Instagram); NULL = a do YouTube, pelo id
+  `
+  ALTER TABLE videos ADD COLUMN thumbnail TEXT;
   `
 ]
 

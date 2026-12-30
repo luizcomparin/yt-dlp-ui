@@ -18,6 +18,7 @@ import { useDeps } from './store/deps'
 import { useSettings } from './store/settings'
 import { usePersistentState } from './lib/usePersistentState'
 import { lastUrl } from './store/session'
+import { isInstagramUrl } from '@shared/sites'
 import { copiedByApp } from './lib/clipboard'
 
 /** Botão de texto do cabeçalho (Console, CD / MP3, Erros). `active` = algo rodando. */
@@ -112,7 +113,7 @@ export default function App() {
           <Icon name="link" className="text-white/35" />
           <input
             className="min-w-0 flex-1 bg-transparent py-1.5 text-[13px] outline-none placeholder:text-white/30"
-            placeholder="Cole o link de uma playlist ou vídeo do YouTube…"
+            placeholder="Cole o link de uma playlist ou vídeo do YouTube, ou de um reel do Instagram…"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submit()}
@@ -184,7 +185,7 @@ export default function App() {
         <div className={`fixed top-16 ${showDownloads ? 'right-84' : 'right-4'} z-40 w-80 rounded-lg border border-white/10 bg-[#161b22] p-3 shadow-2xl`} role="status">
           <div className="mb-1 flex items-center gap-2 text-xs font-semibold">
             <Icon name="copy" className="text-white/50" />
-            Link do YouTube copiado
+            Link do {isInstagramUrl(clipUrl) ? 'Instagram' : 'YouTube'} copiado
           </div>
           <div className="mb-3 truncate pl-6 font-mono text-[11px] text-white/45" title={clipUrl}>{clipUrl}</div>
           <div className="flex justify-end gap-2">

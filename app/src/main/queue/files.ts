@@ -1,6 +1,7 @@
 import { readFile, rm } from 'node:fs/promises'
 import { join, parse, resolve } from 'node:path'
 import type { MediaKind } from '@shared/ipc'
+import { instagramVideoId } from '@shared/sites'
 
 /** Nome do download archive do yt-dlp, um por pasta de destino (R9). */
 export const ARCHIVE_NAME = '.yt-dlp-archive.txt'
@@ -10,12 +11,15 @@ export const VIDEO_ARCHIVE_NAME = '.yt-dlp-archive-video.txt'
 export const archiveFileFor = (outputDir: string, media: MediaKind = 'audio'): string =>
   join(outputDir, media === 'video' ? VIDEO_ARCHIVE_NAME : ARCHIVE_NAME)
 
-/** Converte o conteúdo do archive ("youtube <id>" por linha) em ids do YouTube. */
+/** Converte o conteúdo do archive ("youtube <id>" ou "instagram <código>" por linha) em ids do app. */
 export function parseArchive(content: string): string[] {
   const ids: string[] = []
   for (const line of content.split(/\r?\n/)) {
     const [extractor, id] = line.trim().split(/\s+/)
-    if (id && extractor?.toLowerCase() === 'youtube') ids.push(id)
+    if (!id) continue
+    const site = extractor.toLowerCase()
+    if (site === 'youtube') ids.push(id)
+    else if (site === 'instagram') ids.push(instagramVideoId(id))
   }
   return ids
 }

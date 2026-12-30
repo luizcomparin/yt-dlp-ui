@@ -1,9 +1,10 @@
 import { clipboard } from 'electron'
 import { IpcChannels } from '@shared/ipc'
+import { parseInstagramUrl } from '@shared/sites'
 import { broadcast } from '../events'
 import { getSettings } from '../settings/store'
 
-// Monitor da área de transferência (R11): quando um link do YouTube é copiado, avisa a UI.
+// Monitor da área de transferência (R11): quando um link do YouTube ou do Instagram é copiado, avisa a UI.
 // Polling leve (1 s) — o Electron não tem evento de mudança do clipboard.
 // No Electron 45, clipboard.readText() é assíncrono.
 
@@ -14,10 +15,10 @@ let timer: NodeJS.Timeout | null = null
 let last: string | null = null
 let reading = false
 
-/** Extrai um link do YouTube do texto copiado (o texto inteiro precisa ser o link). */
-export function youtubeUrlFrom(text: string): string | null {
+/** Extrai um link suportado (YouTube, post/reel do Instagram) do texto copiado (o texto inteiro precisa ser o link). */
+export function supportedUrlFrom(text: string): string | null {
   const t = text.trim()
-  return t.length < 500 && YT.test(t) ? t : null
+  return t.length < 500 && (YT.test(t) || parseInstagramUrl(t)) ? t : null
 }
 
 async function poll(): Promise<void> {
@@ -33,7 +34,7 @@ async function poll(): Promise<void> {
     if (text === last) return
     last = text
     if (!getSettings().clipboardWatch) return
-    const url = youtubeUrlFrom(text)
+    const url = supportedUrlFrom(text)
     if (url) broadcast(IpcChannels.clipboardUrl, url)
   } catch {
     // clipboard ocupado por outro programa: tenta na próxima

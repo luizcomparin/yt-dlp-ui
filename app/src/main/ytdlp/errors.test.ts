@@ -8,6 +8,10 @@ describe('splitVideoError', () => {
       message: 'This video is unavailable'
     })
   })
+  it('Instagram: código de qualquer tamanho', () => {
+    expect(splitVideoError('[Instagram] AbC_1: Sem acesso').id).toBe('AbC_1')
+    expect(splitVideoError('[Instagram] DhYKiFOIybs: Sem acesso')).toEqual({ id: 'DhYKiFOIybs', message: 'Sem acesso' })
+  })
   it('sem id → id null', () => {
     expect(splitVideoError('Unable to download webpage')).toEqual({ id: null, message: 'Unable to download webpage' })
   })
@@ -30,6 +34,10 @@ describe('classifyError', () => {
     ['Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>', 'network', null, true],
     // erro real dos downloads do usuário (6 faixas): temporário, deve ser re-tentado
     ['unable to download video data: HTTP Error 403: Forbidden', 'forbidden', null, true],
+    // Instagram (reais): post inacessível sem login; o texto cita rate-limit, mas não é bloqueio temporário
+    ['Instagram sent an empty media response. Check if this post is accessible in your browser without being logged-in.', 'login', 'restricted', false],
+    ['Requested content is not available, rate-limit reached or login required. Use --cookies', 'login', 'restricted', false],
+    ['There is no video in this post', 'unavailable', 'unavailable', false],
     ['algo inesperado', 'unknown', 'unavailable', false]
   ]
   it.each(cases)('%s', (msg, kind, availability, transient) => {
@@ -56,6 +64,9 @@ describe('loadErrorMessage', () => {
   })
   it('outros erros → motivo curto', () => {
     expect(loadErrorMessage('[youtube] aaaaaaaaaaa: This video is unavailable')).toBe('Não foi possível carregar: vídeo indisponível.')
+  })
+  it('bloqueio cita o site do link', () => {
+    expect(loadErrorMessage('[Instagram] DhYKiFOIybs: HTTP Error 429: Too Many Requests', 'instagram')).toMatch(/^O Instagram bloqueou/)
   })
   it('sem erro do yt-dlp → nenhum vídeo', () => {
     expect(loadErrorMessage(null)).toBe('Nenhum vídeo encontrado nesse link.')

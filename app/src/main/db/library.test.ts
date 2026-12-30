@@ -111,4 +111,16 @@ describe('library', () => {
     lib.markUnavailable('aaaaaaaaaaa', 'deleted', 'vídeo removido')
     expect(lib.getTrack('aaaaaaaaaaa', 1)).toMatchObject({ availability: 'deleted', availabilityReason: 'vídeo removido' })
   })
+
+  it('miniatura e link por site: Instagram guarda a imagem, YouTube usa o endereço fixo', () => {
+    lib.upsertFlatEntry(flat('ig:DhYKiFOIybs'))
+    lib.upsertFlatEntry(flat('DhYKiFOIybs')) // mesmo código como id do YouTube: outro vídeo
+    expect(lib.getTrack('ig:DhYKiFOIybs', 1)?.thumbnail).toBe('')
+    lib.setThumbnail('ig:DhYKiFOIybs', 'data:image/jpeg;base64,AA')
+    lib.upsertFlatEntry(flat('ig:DhYKiFOIybs')) // recarregar não apaga
+    expect(lib.getTrack('ig:DhYKiFOIybs', 1)).toMatchObject({ url: 'https://www.instagram.com/p/DhYKiFOIybs/', thumbnail: 'data:image/jpeg;base64,AA' })
+    expect(lib.getTrack('DhYKiFOIybs', 1)).toMatchObject({
+      url: 'https://www.youtube.com/watch?v=DhYKiFOIybs', thumbnail: 'https://i.ytimg.com/vi/DhYKiFOIybs/mqdefault.jpg'
+    })
+  })
 })

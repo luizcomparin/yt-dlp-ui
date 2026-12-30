@@ -11,7 +11,7 @@ Decidir, para cada faixa, **o que baixar**: áudio ou vídeo, a expressão `-f` 
 2. **Escolha da faixa** (`formatOverride[rowId]` no store), por prioridade:
    - `format_id` exato (select da linha), de áudio ou de vídeo;
    - regra aplicada à seleção: `rule:audio:<best|opus|m4a>` ou `rule:video:<best|2160|…|360>` ("Formato…" na barra de seleção);
-   - sem escolha: o padrão.
+   - sem escolha: o padrão (no Instagram, sempre vídeo: `defaultMediaFor`).
 3. **`planDownload(track, defaults, choice)`** devolve o `DownloadPlan`:
 
 | Caso | `-f` | Rótulo |
@@ -20,6 +20,8 @@ Decidir, para cada faixa, **o que baixar**: áudio ou vídeo, a expressão `-f` 
 | Áudio exato | o `format_id` | `opus 137k` |
 | Vídeo com formatos conhecidos | `<id>+ba[ext=m4a]/<id>+ba/<genérico>` (mp4) | `1080p60 · h264` |
 | Vídeo sem formatos (cache antigo ou sem faixa) | genérico: `bv*[height<=N]+ba[ext=m4a]/bv*[height<=N]+ba/b[height<=N]/bv*+ba[ext=m4a]/bv*+ba/b` | `até 1080p` |
+
+Em vídeo vertical, o genérico de reserva limita por `width` em vez de `height` (a qualidade é o lado menor). Sem áudio conhecido, `<id>` sozinho entra antes do genérico.
 
 4. A UI manda o plano pronto para a fila (`EnqueueItem.download = { media, format, container }`). Sem ele (ex.: `replaceJob`), a fila usa `planDownload(null, settings)`.
 

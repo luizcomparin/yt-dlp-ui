@@ -1,6 +1,7 @@
 // O que cada faixa vai baixar: áudio ou vídeo, qual formato, rótulo e tamanho (R1 + vídeo, ADR 0008).
 // Regras puras, compartilhadas entre UI (prévia na tabela) e main (comando do yt-dlp). Testadas em media.test.ts.
 import type { AudioFormat, AudioPreference, MediaKind, Track, VideoContainer, VideoFormat, VideoQuality } from './ipc'
+import { siteOf } from './sites'
 import { formatLabel, formatSelector, pickFormat } from './tracks'
 
 /** Configurações que definem o padrão de cada faixa. */
@@ -50,6 +51,13 @@ export function parseRule(choice: string | undefined): MediaRule | null {
 
 export const defaultRule = (d: MediaDefaults): MediaRule =>
   d.mediaType === 'video' ? { kind: 'video', quality: d.videoQuality } : { kind: 'audio', pref: d.audioFormat }
+
+/** Tipo padrão de um vídeo: o das configurações, exceto no Instagram, que é sempre vídeo (ADR 0010). */
+export const defaultMediaFor = (videoId: string, d: MediaDefaults): MediaKind =>
+  siteOf(videoId) === 'instagram' ? 'video' : d.mediaType
+
+const defaultRuleOf = (t: Track | null, d: MediaDefaults): MediaRule =>
+  defaultRule(t ? { ...d, mediaType: defaultMediaFor(t.videoId, d) } : d)
 
 export function ruleLabel(r: MediaRule): string {
   if (r.kind === 'audio') return `Áudio: ${AUDIO_PREF_LABEL[r.pref]}`
@@ -115,10 +123,11 @@ const audioPart = (container: VideoContainer): string => (container === 'mp4' ? 
 
 /**
  * Seletor genérico de vídeo até a qualidade, para quando o app não conhece os formatos do vídeo.
- * `height<=` é a altura do quadro (em vídeos verticais pode cair numa qualidade menor que a nominal).
+ * A qualidade é o lado menor do quadro: a altura ou, em vídeo sabidamente vertical, a largura (sem saber
+ * a orientação, usa a altura: um vertical pode cair numa qualidade menor que a nominal).
  */
-export function genericVideoSelector(quality: VideoQuality, container: VideoContainer): string {
-  const h = quality === 'best' ? '' : `[height<=${quality}]`
+export function genericVideoSelector(quality: VideoQuality, container: VideoContainer, portrait = false): string {
+  const h = quality === 'best' ? '' : `[${portrait ? 'width' : 'height'}<=${quality}]`
   const audio = container === 'mp4' ? ['ba[ext=m4a]', 'ba'] : ['ba']
   const parts = [...audio.map((a) => `bv*${h}+${a}`), `b${h}`, ...audio.map((a) => `bv*+${a}`), 'b']
   return [...new Set(parts)].join('/')
@@ -188,10 +197,13 @@ function videoPlan(t: Track | null, quality: VideoQuality, container: VideoConta
   }
   const v = exact ?? pickVideo(formats, quality, container)
   if (!v) return videoPlan(null, quality, container)
+  const portrait = v.width != null && v.height != null && v.width < v.height
+  // sem áudio conhecido, o vídeo pode ser mudo: aceita só o vídeo antes de cair no genérico
+  const fallback = `${t.formats.length ? '' : `${v.formatId}/`}${genericVideoSelector(quality, container, portrait)}`
   const missing = !exact && quality !== 'best' && (v.quality ?? 0) < Number(quality)
   return {
     kind: 'video',
-    format: exactVideoSelector(v.formatId, container, generic),
+    format: exactVideoSelector(v.formatId, container, fallback),
     container,
     label: `${videoQualityLabel(v)} · ${videoCodecName(v)}`,
     ...sumSize([v, videoAudio(t, container)]),
@@ -211,7 +223,7 @@ export function planDownload(t: Track | null, d: MediaDefaults, choice?: string)
     const v = t.videoFormats?.find((f) => f.formatId === choice)
     if (v) return videoPlan(t, d.videoQuality, d.videoContainer, v)
   }
-  const rule = parseRule(choice) ?? defaultRule(d)
+  const rule = parseRule(choice) ?? defaultRuleOf(t, d)
   return rule.kind === 'audio' ? audioPlan(t, rule.pref) : videoPlan(t, rule.quality, d.videoContainer)
 }
 
@@ -221,7 +233,7 @@ export function choiceKind(t: Track | null, d: MediaDefaults, choice?: string): 
     if (t?.videoFormats?.some((f) => f.formatId === choice)) return 'video'
     if (t?.formats.some((f) => f.formatId === choice)) return 'audio'
   }
-  return (parseRule(choice) ?? defaultRule(d)).kind
+  return (parseRule(choice) ?? defaultRuleOf(t, d)).kind
 }
 
 /** Formatos de vídeo para o select da linha: maior qualidade primeiro, depois fps e codec. */

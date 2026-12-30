@@ -1,7 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { AudioFormat, Availability, PlaylistInfo, ReplacedFrom, Track, VideoFormat } from '@shared/ipc'
 import type { EnrichedInfo, FlatEntry } from '../ytdlp/info'
-import { thumbnailFor, watchUrl } from '../ytdlp/info'
+import { thumbnailFor } from '../ytdlp/info'
+import { watchUrl } from '@shared/sites'
 import { markOriginal } from '@shared/tracks'
 import { transaction } from './index'
 
@@ -21,6 +22,7 @@ interface VideoRow {
   formats_json: string | null
   video_formats_json?: string | null
   enriched_at: number | null
+  thumbnail?: string | null
 }
 
 const parseJson = <T>(s: string | null, fallback: T): T => {
@@ -47,7 +49,7 @@ export function rowToTrack(row: VideoRow, index: number, rowId: string = row.id,
     title: row.title,
     channel: row.channel,
     duration: row.duration,
-    thumbnail: thumbnailFor(row.id),
+    thumbnail: row.thumbnail ?? thumbnailFor(row.id),
     uploadDate: row.upload_date,
     availability: row.availability,
     availabilityReason: row.availability_reason,
@@ -112,6 +114,7 @@ export function createLibrary(db: DatabaseSync) {
     markUnavailable: db.prepare(`
       UPDATE videos SET availability = :availability, availability_reason = :reason, enriched_at = :now, updated_at = :now
       WHERE id = :id`),
+    setThumbnail: db.prepare('UPDATE videos SET thumbnail = ? WHERE id = ?'),
     deleteItems: db.prepare('DELETE FROM playlist_items WHERE playlist_id = ?'),
     insertItem: db.prepare('INSERT OR IGNORE INTO playlist_items (playlist_id, video_id, idx) VALUES (?, ?, ?)'),
     tracksOf: db.prepare(`
@@ -172,6 +175,11 @@ export function createLibrary(db: DatabaseSync) {
 
     markUnavailable(id: string, availability: Availability, reason: string): void {
       stmts.markUnavailable.run({ id, availability, reason, now: Date.now() })
+    },
+
+    /** Guarda a miniatura (data: URL) de um vídeo sem endereço fixo de miniatura. */
+    setThumbnail(id: string, dataUrl: string): void {
+      stmts.setThumbnail.run(dataUrl, id)
     },
 
     /** Substitui a lista de itens da playlist (ordem atual). Duplicatas mantêm a 1ª posição. */

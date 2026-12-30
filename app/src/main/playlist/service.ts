@@ -8,6 +8,8 @@ import { parseYoutubeUrl } from '../ytdlp/info'
 import { loadErrorMessage, RATE_LIMIT_MESSAGE } from '../ytdlp/errors'
 import { listPlaylist } from './list'
 import { enrichVideos } from './enrich'
+import { extractPost, fetchThumbnail, parseInstagramPost, UNSUPPORTED_INSTAGRAM_LINK } from './instagram'
+import { instagramVideoId, isInstagramUrl, parseInstagramUrl } from '@shared/sites'
 import { getSettings } from '../settings/store'
 import { antiBlockArgs, PROFILES } from '@shared/antiblock'
 import { cookieArgs } from '../ytdlp/args'
@@ -25,6 +27,8 @@ const lib = (): Library => (library ??= createLibrary(getDb()))
 
 /** Id estável para o cache: o `list=` da URL, ou `video:<id>` para vídeo único. */
 function cacheKey(url: string): string | null {
+  const post = parseInstagramUrl(url)
+  if (post) return `video:${instagramVideoId(post)}`
   const { listId, videoId } = parseYoutubeUrl(url)
   return listId ?? (videoId ? `video:${videoId}` : null)
 }
@@ -36,6 +40,8 @@ export async function cancelPlaylistLoad(): Promise<void> {
 }
 
 export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}): Promise<{ loadId: string }> {
+  const post = parseInstagramUrl(url)
+  if (!post && isInstagramUrl(url)) throw new Error(UNSUPPORTED_INSTAGRAM_LINK)
   await cancelPlaylistLoad()
   const tools = await resolveToolPaths()
   const loadId = randomUUID()
@@ -83,6 +89,37 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
         if (current?.loadId === loadId) current = null
         return
       }
+    }
+
+    // Instagram: uma extração só traz tudo (sem listagem flat nem enriquecimento)
+    if (post) {
+      const extra = [...antiBlockArgs(getSettings().antiBlock, false), ...cookieArgs(getSettings())]
+      const { handle, result } = extractPost(tools.ytdlp, tools.deno, post, extra)
+      cancelers.push(() => handle.kill())
+      const r = await result
+      if (cancelled || r.cancelled) return
+      for (const message of r.warnings) send({ loadId, type: 'warning', message, technical: true })
+      const parsed = r.data && parseInstagramPost(r.data, url)
+      if (!parsed) {
+        send({ loadId, type: 'error', message: loadErrorMessage(r.error, 'instagram'), ...(r.error ? { detail: r.error } : {}) })
+        return
+      }
+      const { flat, info, playlist, thumbnailUrl } = parsed
+      lib().upsertPlaylist(playlist)
+      lib().upsertFlatEntry(flat)
+      lib().saveEnriched(info)
+      lib().setPlaylistItems(playlist.id, [flat.id])
+      if (thumbnailUrl && !lib().getTrack(flat.id, 1)?.thumbnail) {
+        const thumbnail = await fetchThumbnail(thumbnailUrl)
+        if (thumbnail) lib().setThumbnail(flat.id, thumbnail)
+      }
+      send({ loadId, type: 'info', playlist })
+      queueTrack(lib().getRow(playlist.id, flat.id, 1))
+      flush()
+      send({ loadId, type: 'listed', videoIds: [flat.id] })
+      send({ loadId, type: 'enriched' })
+      if (current?.loadId === loadId) current = null
+      return
     }
 
     // 2. listagem flat (sempre: detecta faixas novas/removidas)

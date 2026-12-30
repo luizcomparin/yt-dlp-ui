@@ -429,8 +429,8 @@ const AUTOMATIONS: Array<{ key: 'autoM3u' | 'orderFileDates' | 'clipboardWatch' 
     title: 'Ajustar datas dos arquivos na ordem da playlist',
     description: 'Ao gerar o M3U, as datas dos arquivos seguem a ordem: ordenar a pasta por data = ordem da playlist.'
   },
-  { key: 'clipboardWatch', title: 'Oferecer carregar links do YouTube copiados', description: 'Mostra um aviso quando você copia um link do YouTube.' },
-  { key: 'notifyOnFinish', title: 'Notificar ao terminar ou pausar por bloqueio', description: 'Notificação do sistema quando a fila termina ou o YouTube limita as requisições.' }
+  { key: 'clipboardWatch', title: 'Oferecer carregar links copiados', description: 'Mostra um aviso quando você copia um link do YouTube ou de um post/reel do Instagram.' },
+  { key: 'notifyOnFinish', title: 'Notificar ao terminar ou pausar por bloqueio', description: 'Notificação do sistema quando a fila termina ou o site limita as requisições.' }
 ]
 
 function AutomationTab({ settings, save }: SectionProps) {

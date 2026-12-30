@@ -36,11 +36,11 @@ Com `orderFileDates` ligado (padrão; "Ajustar datas dos arquivos na ordem da pl
 
 ## R11 — Área de transferência
 - **Funcionamento:** polling de 1 s (`clipboard.readText()`, que é **assíncrono** no Electron 45). O que já estava copiado ao abrir o app é ignorado.
-- **Quando o texto copiado é inteiro um link do YouTube** (vídeo, playlist, shorts, live, youtu.be, music.youtube):
-  - aparece um aviso no canto superior direito: "Link do YouTube copiado — Carregar / ignorar";
+- **Quando o texto copiado é inteiro um link do YouTube** (vídeo, playlist, shorts, live, youtu.be, music.youtube) **ou de um post/reel do Instagram**:
+  - aparece um aviso no canto superior direito: "Link do YouTube (ou do Instagram) copiado — Carregar / ignorar";
   - o aviso some em 20 s;
   - links iguais à playlist já carregada são ignorados.
-- **Desligar:** opção "Oferecer carregar links do YouTube copiados" nas configurações.
+- **Desligar:** opção "Oferecer carregar links copiados" nas configurações.
 
 ## R14 — Duplicadas
 `refreshFolder(outputDir)` (chamado ao carregar playlist, trocar de pasta e esvaziar a fila) consulta `library:folder-info`:

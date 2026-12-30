@@ -19,6 +19,7 @@
 
 - Áudio na melhor qualidade (opus/m4a original, sem recodificar) ou no formato escolhido.
 - Vídeo em MP4 ou MKV, com qualidade máxima configurável; formato escolhido por faixa (vídeo, áudio original ou dublado) ou aplicado às selecionadas.
+- Posts e reels públicos do Instagram (um vídeo por post): cole o link como faria com um do YouTube.
 - Capa embutida (com opção de recorte quadrado) e título do vídeo no nome do arquivo.
 - Lista a playlist com duração, tamanho e disponibilidade; ordena, filtra e seleciona faixas.
 - Fila com pausar/retomar, downloads paralelos e erros que não travam o resto (log exportável em CSV), separada por status.

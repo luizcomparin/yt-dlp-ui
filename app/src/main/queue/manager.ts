@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { IpcChannels, type EnqueueDownload, type EnqueueItem, type JobStatus, type QueueEvent, type QueueJob, type QueueState } from '@shared/ipc'
 import { antiBlockArgs, backoffMs, PROFILES } from '@shared/antiblock'
-import { mediaKey, planDownload } from '@shared/media'
+import { defaultMediaFor, mediaKey, planDownload } from '@shared/media'
+import { siteOf, siteTemplate, type Site } from '@shared/sites'
 import { broadcast } from '../events'
 import { getSettings } from '../settings/store'
 import { resolveToolPaths } from '../deps'
@@ -129,7 +130,7 @@ const formatOf = (p: ReturnType<typeof planDownload>): Pick<StoredJob, 'format' 
 export function addToQueue(items: EnqueueItem[]): { added: number; retried: number; skippedDuplicates: number } {
   const s = getSettings()
   // o que baixar: o plano da UI ou, sem ele, o padrão das configurações (só pela regra, sem formatos)
-  const planned = items.map((item) => ({ item, download: item.download ?? toDownload(planDownload(null, s)) }))
+  const planned = items.map((item) => ({ item, download: item.download ?? toDownload(planDownload(null, { ...s, mediaType: defaultMediaFor(item.videoId, s) })) }))
   // mesmo vídeo, mesmo tipo (áudio/vídeo) e mesma pasta = duplicata; áudio e vídeo do mesmo vídeo convivem
   const keyOf = (videoId: string, media: string): string => mediaKey(media === 'video' ? 'video' : 'audio', videoId)
   const sameDir = [...jobs.values()].filter((j) => j.outputDir === s.outputDir)
@@ -349,11 +350,13 @@ async function start(j: StoredJob): Promise<void> {
 
   const args = buildDownloadArgs({
     url: j.url,
+    // o título do yt-dlp ("Video by autor") se repete: grava o da lista
+    title: siteOf(j.videoId) === 'instagram' ? j.title : undefined,
     format: j.format,
     media: j.media,
     container: j.container,
     outputDir: j.outputDir,
-    outputTemplate: j.outputTemplate,
+    outputTemplate: siteTemplate(j.videoId, j.outputTemplate),
     cropThumbnail: s.cropThumbnail,
     ffmpegLocation: tools.ffmpegDir,
     denoPath: tools.deno,
@@ -451,7 +454,7 @@ function finish(j: StoredJob, outcome: ReturnType<typeof decideOutcome>): void {
       // volta para a fila (sem contar tentativa) e pausa tudo por um tempo
       logFailure(j, outcome.error, 'rate-limit', j.attempts + 1, false)
       Object.assign(j, { status: 'queued', error: outcome.error, errorKind: 'rate-limit' })
-      startCooldown(outcome.error)
+      startCooldown(outcome.error, siteOf(j.videoId))
       break
     case 'error':
       logFailure(j, outcome.error, outcome.errorKind, j.attempts + 1, true)
@@ -462,7 +465,7 @@ function finish(j: StoredJob, outcome: ReturnType<typeof decideOutcome>): void {
   touch(j, true)
 }
 
-/** Registra a falha no log de erros (fase 5). A mensagem vem sem o prefixo "[youtube] <id>: ". */
+/** Registra a falha no log de erros (fase 5). A mensagem vem sem o prefixo "[site] <id>: ". */
 function logFailure(j: StoredJob, error: string, kind: string, attempt: number, final: boolean): void {
   recordError({
     jobId: j.id,
@@ -480,13 +483,13 @@ function logFailure(j: StoredJob, error: string, kind: string, attempt: number, 
 
 // ---------- anti-bloqueio ----------
 
-function startCooldown(reason: string): void {
+function startCooldown(reason: string, site: Site): void {
   if (cooldownUntil) return
   const wait = backoffMs(backoffLevel)
   backoffLevel++
   cooldownUntil = Date.now() + wait
   cooldownReason = reason
-  notifyCooldown(Math.round(wait / 60_000))
+  notifyCooldown(Math.round(wait / 60_000), site)
   // para os outros downloads em andamento: insistir agrava o bloqueio
   for (const id of running.keys()) void kill(id, 'requeue')
   cooldownTimer = setTimeout(() => {
