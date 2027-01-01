@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { AntiBlockProfile, AudioPreference, CookieBrowser, CookiesTestResult, MediaKind, NumberMode, Settings, VideoContainer, VideoQuality } from '@shared/ipc'
+import type { AntiBlockProfile, AudioPreference, CookieBrowser, CookiesTestResult, MediaKind, NumberMode, SavedCookies, Settings, VideoContainer, VideoQuality } from '@shared/ipc'
 import { VIDEO_QUALITIES } from '@shared/media'
 import { PROFILES } from '@shared/antiblock'
 import { matchingPreset, presetValuesFrom, presetValuesOf, upsertPreset } from '@shared/presets'
 import { numberPrefix } from '@shared/tracks'
+import { SITE_NAME, type Site } from '@shared/sites'
+import { cleanError } from '@renderer/lib/ipcError'
 import { useSettings } from '@renderer/store/settings'
 import { missingVideoInfo, usePlaylist } from '@renderer/store/playlist'
 import { useDeps } from '@renderer/store/deps'
@@ -13,7 +15,7 @@ import { Icon, Segmented, Toggle, ui } from './ui'
 export type SettingsTab = 'files' | 'network' | 'automation' | 'advanced' | 'deps'
 
 const BROWSERS: Array<{ value: CookieBrowser | ''; label: string }> = [
-  { value: '', label: 'Não usar cookies' },
+  { value: '', label: 'Cookies colados ou arquivo' },
   { value: 'firefox', label: 'Firefox (recomendado)' },
   { value: 'chrome', label: 'Chrome' },
   { value: 'edge', label: 'Edge' },
@@ -348,11 +350,32 @@ function NetworkTab({ settings, save }: SectionProps) {
   )
 }
 
-/** Cookies (R12): navegador ou arquivo cookies.txt, com teste. */
+/** Cookies (R12): colados (um login por site), arquivo cookies.txt ou navegador. */
 function CookiesRow({ settings, save }: SectionProps) {
   const [testing, setTesting] = useState(false)
   const [result, setResult] = useState<CookiesTestResult | null>(null)
-  const enabled = !!settings.cookiesBrowser || !!settings.cookiesFile
+  const [saved, setSaved] = useState<SavedCookies | null>(null)
+  const ownFile = !!saved && settings.cookiesFile !== '' && settings.cookiesFile !== saved.file // cookies.txt escolhido pelo usuário
+  const enabled = !!settings.cookiesBrowser || ownFile
+
+  useEffect(() => void window.api.cookies.saved().then(setSaved), [])
+
+  const paste = async (): Promise<void> => {
+    try {
+      setResult(await window.api.cookies.paste())
+      setSaved(await window.api.cookies.saved())
+    } catch (e) {
+      setResult({ ok: false, message: cleanError(e) })
+    }
+  }
+  const remove = async (site: Site): Promise<void> => {
+    setResult(null)
+    try {
+      setSaved(await window.api.cookies.remove(site))
+    } catch (e) {
+      setResult({ ok: false, message: cleanError(e) })
+    }
+  }
 
   const test = async (): Promise<void> => {
     setTesting(true)
@@ -367,7 +390,7 @@ function CookiesRow({ settings, save }: SectionProps) {
   return (
     <Row
       title="Cookies"
-      description="Para vídeos com restrição de idade, privados seus e de membros. Use com moderação: muitas requisições com a sua conta podem levar a bloqueio dela."
+      description="Para o que exige login: restrição de idade, conteúdo sensível do X, privados seus e de membros. Use com moderação: muitas requisições com a sua conta podem levar a bloqueio dela."
     >
       <div className="max-w-md space-y-2">
         <select
@@ -391,31 +414,53 @@ function CookiesRow({ settings, save }: SectionProps) {
             onBlur={(e) => void save({ cookiesProfile: e.target.value.trim() })}
           />
         ) : (
-          <div className="flex gap-1.5">
-            <input className={`${ui.field} min-w-0 flex-1 font-mono`} value={settings.cookiesFile} readOnly placeholder="ou um arquivo cookies.txt" title={settings.cookiesFile} />
-            {settings.cookiesFile ? (
-              <button className={ui.btn} onClick={() => void save({ cookiesFile: '' })}>Remover</button>
-            ) : (
-              <button
-                className={ui.btn}
-                onClick={async () => {
-                  const f = await window.api.dialog.pickFile('cookies.txt (Netscape)', ['txt'])
-                  if (f) await save({ cookiesFile: f })
-                }}
-              >
-                Escolher…
-              </button>
-            )}
-          </div>
+          ownFile ? (
+            <div className="flex gap-1.5">
+              <input className={`${ui.field} min-w-0 flex-1 font-mono`} value={settings.cookiesFile} readOnly title={settings.cookiesFile} />
+              <button className={ui.btn} onClick={() => void save({ cookiesFile: saved.sites.length ? saved.file : '' })}>Remover</button>
+            </div>
+          ) : (
+            <>
+              {saved?.sites.map((c) => (
+                <div key={c.site} className="flex items-center gap-2 text-xs">
+                  <span className="font-medium">{SITE_NAME[c.site]}</span>
+                  <span className={`flex-1 ${c.expired ? 'text-rose-300' : 'text-white/60'}`}>
+                    {c.expired ? 'login vencido: cole de novo' : c.expires ? `login até ${new Date(c.expires).toLocaleDateString('pt-BR')}` : 'com login'}
+                  </span>
+                  <button className={ui.btn} onClick={() => void remove(c.site)} aria-label={`Remover cookies: ${SITE_NAME[c.site]}`}>Remover</button>
+                </div>
+              ))}
+              <div className="flex gap-1.5">
+                <button className={ui.btn} onClick={() => void paste()}>Colar cookies</button>
+                <button
+                  className={ui.btn}
+                  onClick={async () => {
+                    const f = await window.api.dialog.pickFile('cookies.txt (Netscape)', ['txt'])
+                    if (f) await save({ cookiesFile: f })
+                  }}
+                >
+                  Usar um arquivo…
+                </button>
+              </div>
+            </>
+          )
         )}
         <div className="flex items-center gap-2 text-xs">
-          <button className={ui.btn} disabled={!enabled || testing} onClick={() => void test()}>
-            {testing ? 'Testando…' : 'Testar'}
-          </button>
+          {enabled && (
+            <button className={ui.btn} disabled={testing} onClick={() => void test()} title="Consulta um vídeo do YouTube com os cookies. Não confere o login dos outros sites.">
+              {testing ? 'Testando…' : 'Testar'}
+            </button>
+          )}
           {result && <span className={result.ok ? 'text-emerald-300' : 'text-rose-300'}>{result.ok ? '✓ ' : '✗ '}{result.message}</span>}
         </div>
+        {!settings.cookiesBrowser && !ownFile && (
+          <p className={ui.help}>
+            Copie os cookies do site no formato Netscape e clique em Colar. Repita para cada site (YouTube, Instagram, Facebook, X): colar um não apaga os
+            outros. Ficam só neste computador, sem criptografia.
+          </p>
+        )}
         {settings.cookiesBrowser && settings.cookiesBrowser !== 'firefox' && (
-          <p className="text-[11px] text-amber-300/80">Chrome/Edge recentes costumam bloquear a leitura dos cookies; se o teste falhar, feche o navegador ou use o Firefox.</p>
+          <p className="text-[11px] text-amber-300/80">Chrome/Edge recentes costumam bloquear a leitura dos cookies; se o teste falhar, feche o navegador, cole os cookies (primeira opção da lista) ou use o Firefox.</p>
         )}
       </div>
     </Row>

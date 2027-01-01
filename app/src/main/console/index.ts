@@ -94,7 +94,7 @@ export async function testCookies(): Promise<{ ok: boolean; message: string }> {
   const raw = errors.at(-1) ?? stderr.trim().split(/\r?\n/).slice(-2).join(' ') ?? `código ${code}`
   let hint = ''
   if (/could not copy|database is locked|permission denied/i.test(raw)) hint = ' Feche o navegador e tente de novo.'
-  else if (/decrypt|DPAPI|app.bound/i.test(raw)) hint = ' O Chrome/Edge recentes criptografam os cookies de um jeito que o yt-dlp não lê; prefira o Firefox ou um arquivo cookies.txt.'
+  else if (/decrypt|DPAPI|app.bound/i.test(raw)) hint = ' O Chrome/Edge recentes criptografam os cookies de um jeito que o yt-dlp não lê; cole os cookies (primeira opção da lista) ou use o Firefox.'
   else if (/could not find|no such|not found/i.test(raw)) hint = ' Navegador ou perfil não encontrado.'
   return { ok: false, message: `${raw.replace(/^ERROR:\s*/, '')}${hint ? ` —${hint}` : ''}` }
 }

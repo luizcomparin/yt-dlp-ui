@@ -244,6 +244,7 @@ Desligado, a capa mantém a proporção original (16:9).
 | A18 | Esvaziar a fila (tudo ou por seção); trocar o formato na tabela atualiza os itens da fila; faixa já baixada em outro formato conta como não baixada, com a nota do que já existe. Ver [modulos/queue.md](modulos/queue.md#trocar-o-formato-de-um-item-da-fila) e [ADR 0013](decisoes/0013-trocar-formato-na-fila.md) ✅ |
 | A19 | Trocar o formato de um item direto no painel da fila, mesmo sem a playlist carregada. Ver [modulos/queue.md](modulos/queue.md#trocar-o-formato-de-um-item-da-fila) ✅ |
 | A20 | Baixar vídeos do X (Twitter), um por tweet; conteúdo sensível com os cookies configurados. Ver [modulos/posts.md](modulos/posts.md) e [ADR 0014](decisoes/0014-twitter-x.md) ✅ |
+| A21 | Colar cookies nas configurações, com um login por site (YouTube, Instagram, Facebook, X). Ver [modulos/settings.md](modulos/settings.md#cookies-colados-srcmaincookies) ✅ |
 | A1 | Substituir faixa indisponível por outro vídeo (link ou busca), mantendo a posição. Ver [modulos/replace.md](modulos/replace.md) ✅ |
 
 ## 8. Decisões

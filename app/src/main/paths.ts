@@ -9,6 +9,9 @@ export const binDir = (): string => join(userDataDir(), 'bin')
 
 export const settingsFile = (): string => join(userDataDir(), 'settings.json')
 
+/** Cookies colados nas configurações (formato Netscape). */
+export const cookiesFile = (): string => join(userDataDir(), 'cookies.txt')
+
 /** Banco SQLite (cache de playlists/vídeos; depois fila e erros). */
 export const dbFile = (): string => join(userDataDir(), 'app.db')
 

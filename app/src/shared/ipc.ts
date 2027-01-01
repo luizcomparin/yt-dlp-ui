@@ -1,6 +1,7 @@
 // Contrato de IPC compartilhado entre main, preload e renderer.
 // Todo canal novo deve ser declarado aqui para manter os três lados tipados.
 import type { AntiBlockProfile } from './antiblock'
+import type { Site } from './sites'
 export type { AntiBlockProfile }
 
 export const IpcChannels = {
@@ -41,6 +42,9 @@ export const IpcChannels = {
   consoleRun: 'console:run',
   consoleKill: 'console:kill',
   cookiesTest: 'cookies:test',
+  cookiesSaved: 'cookies:saved',
+  cookiesPaste: 'cookies:paste',
+  cookiesRemove: 'cookies:remove',
   m3uWrite: 'm3u:write',
   folderInfo: 'library:folder-info',
   cdScanFolder: 'cd:scan-folder',
@@ -484,6 +488,20 @@ export interface CookiesTestResult {
   message: string
 }
 
+/** Site com login nos cookies colados. */
+export interface SavedCookieSite {
+  site: Site
+  /** Validade do login (timestamp); null = sem data. O site pode encerrar antes. */
+  expires: number | null
+  expired: boolean
+}
+
+export interface SavedCookies {
+  /** Arquivo do app com os cookies colados; em uso quando é o `cookiesFile` das configurações. */
+  file: string
+  sites: SavedCookieSite[]
+}
+
 // ---------- extras (fase 7) ----------
 
 /** O que já existe numa pasta de destino (sincronização e duplicadas, R9/R14). */
@@ -683,6 +701,10 @@ export interface RendererApi {
   cookies: {
     /** Testa a configuração de cookies atual com uma extração simples. */
     test(): Promise<CookiesTestResult>
+    saved(): Promise<SavedCookies>
+    /** Guarda os cookies da área de transferência, somando aos dos outros sites. */
+    paste(): Promise<CookiesTestResult>
+    remove(site: Site): Promise<SavedCookies>
   }
   errors: {
     list(): Promise<ErrorEntry[]>
