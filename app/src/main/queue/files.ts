@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm } from 'node:fs/promises'
-import { dirname, extname, join, parse, resolve } from 'node:path'
+import { mkdir, readdir, readFile, rename, rm } from 'node:fs/promises'
+import { basename, dirname, extname, join, parse, resolve } from 'node:path'
 import type { MediaKind } from '@shared/ipc'
-import { postVideoId } from '@shared/sites'
+import { isPostSite, postVideoId } from '@shared/sites'
 
 /** Nome do download archive do yt-dlp, um por pasta de destino (R9). */
 export const ARCHIVE_NAME = '.yt-dlp-archive.txt'
@@ -12,7 +12,7 @@ export const VIDEO_ARCHIVE_NAME = '.yt-dlp-archive-video.txt'
 export const archiveFileFor = (outputDir: string, media: MediaKind = 'audio'): string =>
   join(outputDir, media === 'video' ? VIDEO_ARCHIVE_NAME : ARCHIVE_NAME)
 
-/** Converte o conteúdo do archive ("youtube <id>", "instagram <código>" ou "facebook <id>" por linha) em ids do app. */
+/** Converte o conteúdo do archive ("youtube <id>", "instagram <código>", "facebook <id>" ou "twitter <id>" por linha) em ids do app. */
 export function parseArchive(content: string): string[] {
   const ids: string[] = []
   for (const line of content.split(/\r?\n/)) {
@@ -20,7 +20,7 @@ export function parseArchive(content: string): string[] {
     if (!id) continue
     const site = extractor.toLowerCase()
     if (site === 'youtube') ids.push(id)
-    else if (site === 'instagram' || site === 'facebook') ids.push(postVideoId(site, id))
+    else if (isPostSite(site)) ids.push(postVideoId(site, id))
   }
   return ids
 }
@@ -43,15 +43,25 @@ export function partialFiles(outputDir: string, tempPath: string): string[] {
   const { dir, name } = parse(full)
   const base = join(dir, name)
   const files = [`${full}.part`, `${full}.ytdl`, full, `${base}.jpg`, `${base}.webp`, `${base}.png`]
-  // vídeo: cada parte tem o format_id no nome ("Título.f137.mp4"); a thumbnail não
-  const whole = base.replace(/\.f\d[\w-]*$/, '')
+  // vídeo: cada parte tem o format_id no nome ("Título.f137.mp4", no X "Título.fhls-718.mp4"); a thumbnail não
+  const whole = base.replace(/\.f(?:\d|hls-|http-)[\w-]*$/, '')
   if (whole !== base) files.push(`${whole}.jpg`, `${whole}.webp`, `${whole}.png`)
   return files
 }
 
+/** Pedaços de um download HLS interrompido (X): "<arquivo>.part-Frag12", com ou sem ".part" no fim. */
+async function fragmentFiles(outputDir: string, tempPath: string): Promise<string[]> {
+  const full = resolve(outputDir, tempPath)
+  const prefix = `${basename(full)}.part-Frag`
+  const names = await readdir(dirname(full)).catch(() => [])
+  return names.filter((n) => n.startsWith(prefix)).map((n) => join(dirname(full), n))
+}
+
 /** Apaga os temporários de cada `filename` do progresso (num vídeo são dois: a imagem e o áudio). */
 export async function removePartialFiles(outputDir: string, tempPaths: Iterable<string>): Promise<void> {
-  const files = new Set([...tempPaths].flatMap((p) => partialFiles(outputDir, p)))
+  const paths = [...tempPaths]
+  const fragments = await Promise.all(paths.map((p) => fragmentFiles(outputDir, p)))
+  const files = new Set([...paths.flatMap((p) => partialFiles(outputDir, p)), ...fragments.flat()])
   // arquivo ainda preso por outro programa: fica no disco, sem interromper o resto
   await Promise.all([...files].map((f) => rm(f, { force: true, maxRetries: 3 }).catch(() => {})))
 }

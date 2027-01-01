@@ -107,14 +107,15 @@ function toAudioFormat(f: Record<string, unknown>, duration: number | null): Raw
  * Formato só de vídeo, baixável direto (https). Ficam de fora: HLS (m3u8, duplicam as mesmas
  * resoluções), storyboards e formatos com áudio embutido (o 18 traz o áudio de uma dublagem
  * qualquer em vídeos dublados; o áudio do app sempre vem do melhor áudio original).
+ * `hls`: aceita HLS. No X, só ele informa o codec; os mp4 prontos ficam de fora por não informarem.
  */
-function toVideoFormat(f: Record<string, unknown>, duration: number | null): VideoFormat | null {
+function toVideoFormat(f: Record<string, unknown>, duration: number | null, hls: boolean): VideoFormat | null {
   const formatId = str(f.format_id)
   const vcodec = str(f.vcodec)
   const acodec = str(f.acodec)
   const protocol = str(f.protocol)
   if (!formatId || !vcodec || vcodec === 'none' || (acodec && acodec !== 'none')) return null
-  if (protocol && protocol !== 'https' && protocol !== 'http') return null
+  if (protocol && protocol !== 'https' && protocol !== 'http' && !(hls && protocol.startsWith('m3u8'))) return null
   const width = num(f.width)
   const height = num(f.height)
   const tbr = num(f.vbr) ?? num(f.tbr)
@@ -164,7 +165,7 @@ export function parseEnrichInfo(j: Record<string, unknown>): EnrichedInfo | null
     .filter((f): f is RawFormat => f !== null)
   const formats = markOriginal(raw, best?.language ?? null)
   const videoFormats = (Array.isArray(j.formats) ? j.formats : [])
-    .map((f) => toVideoFormat(f as Record<string, unknown>, duration))
+    .map((f) => toVideoFormat(f as Record<string, unknown>, duration, siteOf(id) === 'twitter'))
     .filter((f): f is VideoFormat => f !== null)
 
   let availability: Availability = 'available'

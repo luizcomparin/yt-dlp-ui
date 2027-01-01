@@ -24,6 +24,8 @@ describe('supportedUrlFrom', () => {
     ['https://fb.watch/HxPu0fSyeH/', true],
     ['https://www.facebook.com/share/p/1CjRi8rC7c/', false],
     ['https://www.facebook.com/pagina', false],
+    ['https://x.com/guiyudoro/status/2130623664156807299', true],
+    ['https://x.com/guiyudoro', false],
     ['texto qualquer', false]
   ])('%s → %s', (text, ok) => {
     expect(supportedUrlFrom(text) !== null).toBe(ok)

@@ -38,6 +38,12 @@ const RULES: Array<{ re: RegExp; kind: ErrorKind; availability: Availability | n
   { re: /empty media response|rate-limit reached or login required|only available for registered users/i, kind: 'login', availability: 'restricted', transient: false, reason: 'requer login (configure cookies em Configurações › Rede e proteção)' },
   // Facebook: a mesma mensagem para vídeo privado, inexistente ou que exige login
   { re: /no video found/i, kind: 'login', availability: 'restricted', transient: false, reason: 'vídeo não encontrado ou requer login (configure cookies em Configurações › Rede e proteção)' },
+  // X: a mesma mensagem para tweet sem vídeo, removido ou sensível (que o X não entrega sem login)
+  { re: /no video could be found in this tweet/i, kind: 'login', availability: 'restricted', transient: false, reason: 'tweet sem vídeo, removido ou com conteúdo sensível (para este, configure cookies de uma conta do X em Configurações › Rede e proteção)' },
+  { re: /nsfw tweet requires authentication/i, kind: 'login', availability: 'restricted', transient: false, reason: 'conteúdo sensível: configure cookies de uma conta do X com a data de nascimento informada (Configurações › Rede e proteção)' },
+  { re: /not authorized to view this protected tweet/i, kind: 'login', availability: 'restricted', transient: false, reason: 'conta protegida: configure cookies de uma conta do X que a siga (Configurações › Rede e proteção)' },
+  // X: o tweet não tem vídeo próprio, só um link (ver extractPost)
+  { re: /no suitable extractor/i, kind: 'unavailable', availability: 'unavailable', transient: false, reason: 'o tweet só leva a uma transmissão ou a outra página, sem vídeo próprio' },
   { re: /there is no video in this post|no video formats found/i, kind: 'unavailable', availability: 'unavailable', transient: false, reason: 'não há vídeo nesse link' },
   // 403 no download: o site recusou/expirou o link do arquivo de áudio. Temporário — costuma resolver tentando de novo.
   { re: /HTTP Error 403|403: Forbidden/i, kind: 'forbidden', availability: null, transient: true, reason: 'acesso negado pelo site (403), temporário' },
@@ -83,10 +89,10 @@ export function loadErrorMessage(raw: string | null, site: Site = 'youtube'): st
 
 /**
  * Extrai o ID do vídeo de uma mensagem de erro do yt-dlp.
- * Os do YouTube têm 11 caracteres; no Instagram e no Facebook o tamanho varia.
+ * Os do YouTube têm 11 caracteres; nos outros sites o tamanho varia.
  * Ex.: "[youtube] aaaaaaaaaaa: This video is unavailable" → { id, message }
  */
 export function splitVideoError(message: string): { id: string | null; message: string } {
-  const m = message.match(/^\[(?:[\w:]+\]\s+(?=[\w-]{11}:)|(?:Instagram|facebook)\]\s+)([\w-]+):\s*(.*)$/s)
+  const m = message.match(/^\[(?:[\w:]+\]\s+(?=[\w-]{11}:)|(?:Instagram|facebook|twitter)\]\s+)([\w-]+):\s*(.*)$/s)
   return m ? { id: m[1], message: m[2] } : { id: null, message }
 }

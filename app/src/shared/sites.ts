@@ -1,19 +1,22 @@
-// Sites suportados e o que muda entre eles (ADR 0010 e 0011). Funções puras, usadas pelo main e pela UI.
+// Sites suportados e o que muda entre eles (ADR 0010, 0011 e 0014). Funções puras, usadas pelo main e pela UI.
 // O `videoId` identifica o vídeo no app todo (banco, fila, marcas "baixada"). Os do YouTube são o id puro;
 // os de outros sites levam prefixo, porque um código do Instagram também pode ter 11 caracteres.
 
 /** Sites em que cada link é um post com um vídeo (sem playlist): uma extração só, sempre vídeo por padrão. */
-export type PostSite = 'instagram' | 'facebook'
+export type PostSite = 'instagram' | 'facebook' | 'twitter'
 export type Site = 'youtube' | PostSite
 
-export const SITE_NAME: Record<Site, string> = { youtube: 'YouTube', instagram: 'Instagram', facebook: 'Facebook' }
+export const SITE_NAME: Record<Site, string> = { youtube: 'YouTube', instagram: 'Instagram', facebook: 'Facebook', twitter: 'X (Twitter)' }
 
-const PREFIX: Record<PostSite, string> = { instagram: 'ig:', facebook: 'fb:' }
+const PREFIX: Record<PostSite, string> = { instagram: 'ig:', facebook: 'fb:', twitter: 'tw:' }
+const POST_SITES = Object.keys(PREFIX) as PostSite[]
+
+export const isPostSite = (site: string): site is PostSite => (POST_SITES as string[]).includes(site)
 
 export const siteOf = (videoId: string): Site =>
-  videoId.startsWith(PREFIX.instagram) ? 'instagram' : videoId.startsWith(PREFIX.facebook) ? 'facebook' : 'youtube'
+  POST_SITES.find((s) => videoId.startsWith(PREFIX[s])) ?? 'youtube'
 
-/** Vídeo de um post (Instagram, Facebook), e não do YouTube. */
+/** Vídeo de um post (Instagram, Facebook, X), e não do YouTube. */
 export const isPostVideo = (videoId: string): boolean => siteOf(videoId) !== 'youtube'
 
 export const postVideoId = (site: PostSite, code: string): string => `${PREFIX[site]}${code}`
@@ -27,7 +30,8 @@ export const siteVideoId = (videoId: string): string => {
 const WATCH_URL: Record<Site, (id: string) => string> = {
   youtube: (id) => `https://www.youtube.com/watch?v=${id}`,
   instagram: (id) => `https://www.instagram.com/p/${id}/`,
-  facebook: (id) => `https://www.facebook.com/watch/?v=${id}` // serve também para reels
+  facebook: (id) => `https://www.facebook.com/watch/?v=${id}`, // serve também para reels
+  twitter: (id) => `https://x.com/i/status/${id}` // abre o tweet sem precisar do nome do autor
 }
 
 export const watchUrl = (videoId: string): string => WATCH_URL[siteOf(videoId)](siteVideoId(videoId))
@@ -46,6 +50,7 @@ export function siteOfUrl(url: string): Site {
   if (/^(www\.|m\.)?instagram\.com$/.test(host)) return 'instagram'
   // web., mbasic. e pt-br. são variações do mesmo site; fb.watch é o encurtador
   if (/^((www|m|web|mbasic|[a-z]{2}-[a-z]{2})\.)?facebook\.com$|^fb\.watch$/.test(host)) return 'facebook'
+  if (/^((www|m|mobile)\.)?(x|twitter)\.com$/.test(host)) return 'twitter'
   return 'youtube'
 }
 
@@ -64,6 +69,13 @@ function facebookCode(url: URL): string | null {
   return url.pathname.match(/^\/(?:reel|[^/]+\/videos(?:\/[^/]+)?)\/(\d+)\/?$/)?.[1] ?? null
 }
 
+/** Id do tweet (`/<usuário>/status/<id>`, `/i/status/<id>`, `/i/web/status/<id>`, com ou sem `/video/1`), ou null. */
+function twitterCode(url: URL): string | null {
+  return url.pathname.match(/^\/(?:i\/web|[^/]+)\/status\/(\d+)(?:\/(?:video|photo)\/\d+)?\/?$/)?.[1] ?? null
+}
+
+const POST_CODE: Record<PostSite, (url: URL) => string | null> = { instagram: instagramCode, facebook: facebookCode, twitter: twitterCode }
+
 /** Link de compartilhamento de um vídeo do Facebook (`fb.watch/<código>`, `/share/r|v/<código>`): o id só vem abrindo o link. */
 export function isFacebookShareUrl(url: string): boolean {
   const u = parseUrl(url)
@@ -71,14 +83,18 @@ export function isFacebookShareUrl(url: string): boolean {
   return u.hostname === 'fb.watch' ? /^\/[\w-]+\/?$/.test(u.pathname) : /^\/share\/[rv]\/[\w-]+\/?$/.test(u.pathname)
 }
 
-/** `videoId` de um link de post com vídeo (Instagram, Facebook), ou null. */
+/** `videoId` de um link de post com vídeo (Instagram, Facebook, X), ou null. */
 export function parsePostUrl(url: string): string | null {
   const site = siteOfUrl(url)
   const parsed = parseUrl(url)
   if (!parsed || site === 'youtube') return null
-  const code = site === 'instagram' ? instagramCode(parsed) : facebookCode(parsed)
+  const code = POST_CODE[site](parsed)
   return code && postVideoId(site, code)
 }
+
+/** Legenda de um tweet sem os links `t.co` (o da própria mídia vem no fim) e sem os escapes de HTML da API. */
+const tweetText = (s: string): string =>
+  s.replace(/https?:\/\/t\.co\/\w+/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 
 /**
  * Título de um post: "autor - começo da legenda". O do yt-dlp não serve: no Instagram é "Video by autor",
@@ -86,7 +102,7 @@ export function parsePostUrl(url: string): string | null {
  */
 export function postTitle(site: PostSite, author: string | null, caption: string | null, code: string): string {
   const MAX = 80
-  const lines = (caption ?? '').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim())
+  const lines = (site === 'twitter' ? tweetText(caption ?? '') : (caption ?? '')).split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim())
   const chars = [...(lines.find((l) => /[\p{L}\p{N}]/u.test(l)) ?? '')] // por caractere: não corta um emoji ao meio
   const text = chars.length > MAX ? `${chars.slice(0, MAX).join('').trimEnd()}…` : chars.join('')
   return `${author ?? SITE_NAME[site]} - ${text || code}`

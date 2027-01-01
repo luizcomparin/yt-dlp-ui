@@ -243,6 +243,7 @@ Desligado, a capa mantém a proporção original (16:9).
 | A17 | Links de compartilhamento do Facebook (`/share/r/`, `/share/v/`, `fb.watch`). Ver [modulos/posts.md](modulos/posts.md) e [ADR 0012](decisoes/0012-facebook-compartilhamento.md) ✅ |
 | A18 | Esvaziar a fila (tudo ou por seção); trocar o formato na tabela atualiza os itens da fila; faixa já baixada em outro formato conta como não baixada, com a nota do que já existe. Ver [modulos/queue.md](modulos/queue.md#trocar-o-formato-de-um-item-da-fila) e [ADR 0013](decisoes/0013-trocar-formato-na-fila.md) ✅ |
 | A19 | Trocar o formato de um item direto no painel da fila, mesmo sem a playlist carregada. Ver [modulos/queue.md](modulos/queue.md#trocar-o-formato-de-um-item-da-fila) ✅ |
+| A20 | Baixar vídeos do X (Twitter), um por tweet; conteúdo sensível com os cookies configurados. Ver [modulos/posts.md](modulos/posts.md) e [ADR 0014](decisoes/0014-twitter-x.md) ✅ |
 | A1 | Substituir faixa indisponível por outro vídeo (link ou busca), mantendo a posição. Ver [modulos/replace.md](modulos/replace.md) ✅ |
 
 ## 8. Decisões
@@ -253,7 +254,7 @@ Desligado, a capa mantém a proporção original (16:9).
 | Exportar para CD | CD de MP3 e/ou de áudio, cópias separadas, 320 kbps, gravação por ferramenta externa: ver [decisoes/0004-exportar-cd.md](decisoes/0004-exportar-cd.md). |
 | Distribuição | Pública e gratuita: GitHub Releases (gerado pelo Actions) + página no GitHub Pages, sem assinatura de código: ver [decisoes/0003-distribuicao-github.md](decisoes/0003-distribuicao-github.md). |
 | Atualização do app | Aviso de versão nova no rodapé + link de download, sem `electron-updater`: ver [decisoes/0005-aviso-versao-nova.md](decisoes/0005-aviso-versao-nova.md). |
-| Outros sites | Instagram (posts e reels) e Facebook (vídeos e reels) por um módulo de sites, com id prefixado; não é "qualquer site do yt-dlp": ver [decisoes/0010-instagram.md](decisoes/0010-instagram.md) e [decisoes/0011-facebook.md](decisoes/0011-facebook.md). |
+| Outros sites | Instagram (posts e reels), Facebook (vídeos e reels) e X (tweets com um vídeo) por um módulo de sites, com id prefixado; não é "qualquer site do yt-dlp": ver [decisoes/0010-instagram.md](decisoes/0010-instagram.md), [decisoes/0011-facebook.md](decisoes/0011-facebook.md) e [decisoes/0014-twitter-x.md](decisoes/0014-twitter-x.md). |
 | Vários links | Carregar um link soma as faixas à lista (um carregamento por vez; link novo interrompe o enriquecimento e o retoma depois): ver [decisoes/0006-lista-com-varios-links.md](decisoes/0006-lista-com-varios-links.md). |
 | Stack | Electron + React + TypeScript (Zustand, Tailwind, electron-vite, electron-builder): ver [decisoes/0001-stack.md](decisoes/0001-stack.md). |
 | Banco | SQLite via `node:sqlite` embutido, sem módulo nativo: ver [decisoes/0002-sqlite.md](decisoes/0002-sqlite.md). |

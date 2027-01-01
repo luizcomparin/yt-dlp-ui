@@ -438,6 +438,7 @@ async function start(j: StoredJob): Promise<void> {
     url: j.url,
     // o título do yt-dlp não serve nos sites de posts (ver postTitle): grava o da lista
     title: isPostVideo(j.videoId) ? j.title : undefined,
+    idFromDisplayId: siteOf(j.videoId) === 'twitter',
     format: j.format,
     media: j.media,
     container: j.container,

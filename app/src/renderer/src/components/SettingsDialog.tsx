@@ -429,7 +429,7 @@ const AUTOMATIONS: Array<{ key: 'autoM3u' | 'orderFileDates' | 'clipboardWatch' 
     title: 'Ajustar datas dos arquivos na ordem da playlist',
     description: 'Ao gerar o M3U, as datas dos arquivos seguem a ordem: ordenar a pasta por data = ordem da playlist.'
   },
-  { key: 'clipboardWatch', title: 'Oferecer carregar links copiados', description: 'Mostra um aviso quando você copia um link do YouTube, de um post/reel do Instagram ou de um vídeo/reel do Facebook.' },
+  { key: 'clipboardWatch', title: 'Oferecer carregar links copiados', description: 'Mostra um aviso quando você copia um link do YouTube, de um post/reel do Instagram, de um vídeo/reel do Facebook ou de um tweet do X.' },
   { key: 'clipboardAutoLoad', title: 'Adicionar links copiados automaticamente', description: 'Os mesmos links entram direto na lista, sem o aviso. Não inicia o download.' },
   { key: 'notifyOnFinish', title: 'Notificar ao terminar ou pausar por bloqueio', description: 'Notificação do sistema quando a fila termina ou o site limita as requisições.' }
 ]

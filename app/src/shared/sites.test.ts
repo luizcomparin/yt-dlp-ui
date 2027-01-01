@@ -64,6 +64,28 @@ describe('parsePostUrl: Facebook', () => {
   })
 })
 
+describe('parsePostUrl: X', () => {
+  it.each([
+    ['https://x.com/guiyudoro/status/2130623664156807299', 'tw:2130623664156807299'],
+    ['https://x.com/guiyudoro/status/2130623664156807299?s=20', 'tw:2130623664156807299'],
+    ['https://twitter.com/guiyudoro/status/2130623664156807299/video/1', 'tw:2130623664156807299'],
+    ['https://mobile.twitter.com/guiyudoro/status/2130623664156807299/', 'tw:2130623664156807299'],
+    ['https://www.x.com/i/status/2130623664156807299', 'tw:2130623664156807299'],
+    ['https://x.com/i/web/status/2130623664156807299', 'tw:2130623664156807299'],
+    ['https://x.com/guiyudoro', null],
+    ['https://x.com/guiyudoro/status/', null],
+    ['https://x.com/i/spaces/1OwxWwQOPlNxQ', null],
+    ['https://netflix.com/a/status/2130623664156807299', null],
+    ['https://x.com.exemplo.net/a/status/2130623664156807299', null]
+  ])('%s → %s', (url, id) => {
+    expect(parsePostUrl(url)).toBe(id)
+  })
+
+  it('perfil é do X, mesmo sem ser um tweet', () => {
+    expect(siteOfUrl('https://x.com/guiyudoro')).toBe('twitter')
+  })
+})
+
 describe('ids', () => {
   it('YouTube continua com o id puro', () => {
     expect(siteOf('jNQXAC9IVRw')).toBe('youtube')
@@ -79,6 +101,11 @@ describe('ids', () => {
     expect(siteVideoId('fb:170797')).toBe('170797')
     expect(watchUrl('fb:170797')).toBe('https://www.facebook.com/watch/?v=170797')
   })
+  it('X tem prefixo', () => {
+    expect(siteOf('tw:2130')).toBe('twitter')
+    expect(siteVideoId('tw:2130')).toBe('2130')
+    expect(watchUrl('tw:2130')).toBe('https://x.com/i/status/2130')
+  })
 })
 
 describe('postTitle', () => {
@@ -88,6 +115,10 @@ describe('postTitle', () => {
   it('sem legenda usa o código', () => {
     expect(postTitle('instagram', 'ana', null, 'abc')).toBe('ana - abc')
     expect(postTitle('facebook', null, null, '123')).toBe('Facebook - 123')
+  })
+  it('X: tira os links t.co e os escapes de HTML', () => {
+    expect(postTitle('twitter', 'ana', 'Tom &amp; Jerry &lt;3 https://t.co/deodPYp1NB', '1')).toBe('ana - Tom & Jerry <3')
+    expect(postTitle('twitter', 'ana', 'https://t.co/deodPYp1NB', '1')).toBe('ana - 1')
   })
   it('corta legenda longa sem quebrar emoji', () => {
     expect(postTitle('instagram', 'ana', `a${'😀'.repeat(100)}`, 'abc')).toBe(`ana - a${'😀'.repeat(79)}…`)

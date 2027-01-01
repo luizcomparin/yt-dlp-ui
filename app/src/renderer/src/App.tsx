@@ -120,7 +120,7 @@ export default function App() {
           <Icon name="link" className="text-white/35" />
           <input
             className="min-w-0 flex-1 bg-transparent py-1.5 text-[13px] outline-none placeholder:text-white/30"
-            placeholder="Cole o link de uma playlist ou vídeo do YouTube, ou de um reel do Instagram ou Facebook…"
+            placeholder="Cole o link de uma playlist ou vídeo do YouTube, ou de um post do Instagram, Facebook ou X…"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submit()}

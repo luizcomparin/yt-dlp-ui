@@ -100,6 +100,10 @@ describe('buildDownloadArgs', () => {
     expect(args.slice(sep - 4, sep)).toEqual(['--limit-rate', '2M', '-o', '%(id)s.%(ext)s'])
   })
 
+  it('id do tweet no lugar do id da mídia (X)', () => {
+    expect(valueOf(buildDownloadArgs({ ...base, idFromDisplayId: true }), '--parse-metadata')).toBe('%(display_id)s:%(id)s')
+  })
+
   it('título fixado (Instagram): escapa % e : do template do yt-dlp', () => {
     expect(valueOf(buildDownloadArgs({ ...base, title: 'ana - 100%: ok' }), '--parse-metadata')).toBe('ana - 100%%\\: ok:%(title)s')
     expect(buildDownloadArgs(base)).not.toContain('--parse-metadata')

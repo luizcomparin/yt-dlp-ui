@@ -1,25 +1,27 @@
 import { nativeImage } from 'electron'
 import type { PlaylistInfo } from '@shared/ipc'
-import { postTitle, postVideoId, watchUrl, type PostSite } from '@shared/sites'
+import { postTitle, postVideoId, siteOf, watchUrl, type PostSite } from '@shared/sites'
 import { run, type RunHandle } from '../runner'
 import { buildPostArgs } from '../ytdlp/args'
 import { FLAT_FIELDS, INFO_FIELDS, parseEnrichInfo, parseFlatEntry, type EnrichedInfo, type FlatEntry } from '../ytdlp/info'
 import { parseLine } from '../ytdlp/parse'
 
-// Posts com um vídeo do Instagram (ADR 0010) e do Facebook (ADR 0011). Diferente do YouTube, não há listagem rápida:
+// Posts com um vídeo do Instagram (ADR 0010), do Facebook (ADR 0011) e do X (ADR 0014). Diferente do YouTube, não há listagem rápida:
 // uma extração só já traz título, formatos e miniatura.
 
 export const UNSUPPORTED_LINK: Record<PostSite, string> = {
   instagram: 'Do Instagram, só links de posts e reels (instagram.com/p/… ou /reel/…) são suportados.',
   facebook:
-    'Do Facebook, só links de vídeos e reels (facebook.com/reel/…, /watch?v=…, /página/videos/… ou de compartilhamento: /share/r/…, /share/v/… e fb.watch/…) são suportados.'
+    'Do Facebook, só links de vídeos e reels (facebook.com/reel/…, /watch?v=…, /página/videos/… ou de compartilhamento: /share/r/…, /share/v/… e fb.watch/…) são suportados.',
+  twitter: 'Do X (Twitter), só links de tweets com vídeo (x.com/usuário/status/…) são suportados.'
 }
 const MULTIPLE: Record<PostSite, string> = {
   instagram: 'Esse post do Instagram é um carrossel (vários itens). Por enquanto, só posts com um único vídeo são suportados.',
-  facebook: 'Esse post do Facebook tem vários vídeos. Por enquanto, só posts com um único vídeo são suportados.'
+  facebook: 'Esse post do Facebook tem vários vídeos. Por enquanto, só posts com um único vídeo são suportados.',
+  twitter: 'Esse tweet tem vários vídeos. Por enquanto, só tweets com um único vídeo são suportados.'
 }
 
-const FIELDS = [...new Set([...FLAT_FIELDS, ...INFO_FIELDS, 'description', 'thumbnail'])]
+const FIELDS = [...new Set([...FLAT_FIELDS, ...INFO_FIELDS, 'description', 'thumbnail', 'display_id'])]
 
 export interface Post {
   flat: FlatEntry
@@ -32,7 +34,8 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : nul
 
 /** Converte o JSON do yt-dlp; `url` é o link que o usuário colou. Lança erro legível se o post tiver vários itens. */
 export function parsePost(j: Record<string, unknown>, url: string, site: PostSite): Post | null {
-  const code = str(j.id)
+  // no X, o `id` do yt-dlp é o da mídia; o do tweet, que está no link, vem no display_id
+  const code = str(site === 'twitter' ? j.display_id : j.id)
   if (!code) return null
   if (j.playlist_id) throw new Error(MULTIPLE[site])
   const id = postVideoId(site, code)
@@ -67,7 +70,9 @@ export function extractPost(ytdlp: string, denoPath: string | null, videoId: str
     else if (p.type === 'error') errors.push(p.message)
     else if (p.type === 'warning') warnings.push(p.message)
   }
-  const handle = run(ytdlp, buildPostArgs(watchUrl(videoId), FIELDS, denoPath, extraArgs), { onStdout: onLine, onStderr: onLine })
+  // tweet sem vídeo, mas com um link: o yt-dlp seguiria para o outro site
+  const only = siteOf(videoId) === 'twitter' ? ['--use-extractors', 'twitter'] : []
+  const handle = run(ytdlp, buildPostArgs(watchUrl(videoId), FIELDS, denoPath, [...only, ...extraArgs]), { onStdout: onLine, onStderr: onLine })
   const result = handle.done.then(({ code: exit, killed }) => ({
     cancelled: killed,
     data: data[0] ?? null,

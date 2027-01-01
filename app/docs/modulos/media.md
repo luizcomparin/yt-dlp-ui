@@ -11,7 +11,7 @@ Decidir, para cada faixa, **o que baixar**: áudio ou vídeo, a expressão `-f` 
 2. **Escolha da faixa** (`formatOverride[rowId]` no store), por prioridade:
    - `format_id` exato (select da linha), de áudio ou de vídeo;
    - regra aplicada à seleção: `rule:audio:<best|opus|m4a>` ou `rule:video:<best|2160|…|360>` ("Formato…" na barra de seleção);
-   - sem escolha: o padrão (no Instagram e no Facebook, sempre vídeo: `defaultMediaFor`).
+   - sem escolha: o padrão (no Instagram, no Facebook e no X, sempre vídeo: `defaultMediaFor`).
 3. **`planDownload(track, defaults, choice)`** devolve o `DownloadPlan`:
 
 | Caso | `-f` | Rótulo |

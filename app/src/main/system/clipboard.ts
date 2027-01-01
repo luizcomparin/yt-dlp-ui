@@ -4,7 +4,7 @@ import { isFacebookShareUrl, parsePostUrl } from '@shared/sites'
 import { broadcast } from '../events'
 import { getSettings } from '../settings/store'
 
-// Monitor da área de transferência (R11): quando um link do YouTube, do Instagram ou do Facebook é copiado, avisa a UI.
+// Monitor da área de transferência (R11): quando um link do YouTube, do Instagram, do Facebook ou do X é copiado, avisa a UI.
 // Polling leve (4x por segundo: links copiados em sequência rápida não se perdem) — o Electron não tem evento de mudança do clipboard.
 // No Electron 45, clipboard.readText() é assíncrono.
 
@@ -15,7 +15,7 @@ let timer: NodeJS.Timeout | null = null
 let last: string | null = null
 let reading = false
 
-/** Extrai um link suportado (YouTube, post/reel do Instagram, vídeo/reel do Facebook) do texto copiado (o texto inteiro precisa ser o link). */
+/** Extrai um link suportado (YouTube, post/reel do Instagram, vídeo/reel do Facebook, tweet) do texto copiado (o texto inteiro precisa ser o link). */
 export function supportedUrlFrom(text: string): string | null {
   const t = text.trim()
   return t.length < 500 && (YT.test(t) || parsePostUrl(t) || isFacebookShareUrl(t)) ? t : null

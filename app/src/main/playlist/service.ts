@@ -109,7 +109,7 @@ export async function loadPlaylist(url: string, opts: PlaylistLoadOptions = {}):
       }
     }
 
-    // Instagram e Facebook: uma extração só traz tudo (sem listagem flat nem enriquecimento)
+    // Instagram, Facebook e X: uma extração só traz tudo (sem listagem flat nem enriquecimento)
     if (post && site !== 'youtube') {
       const extra = [...antiBlockArgs(getSettings().antiBlock, false), ...cookieArgs(getSettings())]
       const { handle, result } = extractPost(tools.ytdlp, tools.deno, post, extra)
