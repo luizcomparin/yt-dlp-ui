@@ -4,7 +4,7 @@
 
 <p align="center">
   App desktop para baixar playlists de música do YouTube na melhor qualidade de áudio, com capa embutida.<br>
-  Também baixa vídeos do YouTube, do Instagram e do Facebook.<br>
+  Também baixa vídeos do YouTube, do Instagram, do Facebook e do X (Twitter).<br>
   Uma interface para o <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> e o <a href="https://ffmpeg.org/">ffmpeg</a>. Gratuito e de código aberto.
 </p>
 
@@ -20,7 +20,7 @@
 
 - Áudio na melhor qualidade (opus/m4a original, sem recodificar) ou no formato escolhido.
 - Vídeo em MP4 ou MKV, com qualidade máxima configurável; formato escolhido por faixa (vídeo, áudio original ou dublado) ou aplicado às selecionadas.
-- Posts e reels públicos do Instagram (um vídeo por post) e vídeos e reels públicos do Facebook, inclusive links de compartilhamento: cole o link como faria com um do YouTube.
+- Posts e reels públicos do Instagram (um vídeo por post), vídeos e reels públicos do Facebook (inclusive links de compartilhamento) e tweets do X com um vídeo (conteúdo sensível exige os cookies de uma conta): cole o link como faria com um do YouTube.
 - Capa embutida (com opção de recorte quadrado) e título do vídeo no nome do arquivo.
 - Lista a playlist com duração, tamanho e disponibilidade; ordena, filtra e seleciona faixas.
 - Vários links na mesma lista, com opção de adicionar automaticamente os que você copia; os que falham ficam listados para tentar de novo.
