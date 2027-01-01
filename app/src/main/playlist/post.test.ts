@@ -37,6 +37,36 @@ describe('parsePost: Instagram', () => {
   })
 })
 
+describe('parsePost: X', () => {
+  // campos reais (yt-dlp 2026.12.12): o id é o da mídia; os mp4 prontos não informam o codec
+  const url = 'https://x.com/guiyudoro/status/2130623664156807299'
+  const tweet = {
+    id: '2130623559445991424', display_id: '2130623664156807299', uploader: 'Doro102', uploader_id: 'guiyudoro', duration: 36.408,
+    description: "Hutao 'Shoulder Boulders' https://t.co/deodPYp1NB", thumbnail: 'https://pbs.twimg.com/x.jpg?name=orig',
+    formats: [
+      { format_id: 'hls-audio-128000-Audio', ext: 'mp4', protocol: 'm3u8_native', vcodec: 'none', tbr: 128 },
+      { format_id: 'http-832', ext: 'mp4', protocol: 'https', width: 640, height: 360, tbr: 832 },
+      { format_id: 'hls-718', ext: 'mp4', protocol: 'm3u8_native', vcodec: 'avc1.4d401e', acodec: 'none', width: 640, height: 360, tbr: 718.13 },
+      { format_id: 'hls-11023', ext: 'mp4', protocol: 'm3u8_native', vcodec: 'avc1.640032', acodec: 'none', width: 2560, height: 1440, tbr: 11023.366 }
+    ]
+  }
+
+  it('usa o id do tweet e mostra as qualidades HLS', () => {
+    const p = parsePost(tweet, url, 'twitter')!
+    expect(p.flat).toMatchObject({ id: 'tw:2130623664156807299', title: "Doro102 - Hutao 'Shoulder Boulders'", channel: 'Doro102' })
+    expect(p.playlist.id).toBe('video:tw:2130623664156807299')
+    expect(p.info.videoFormats.map((f) => [f.formatId, f.quality])).toEqual([['hls-718', 360], ['hls-11023', 1440]])
+  })
+
+  it('nos outros sites, HLS continua de fora', () => {
+    expect(parsePost(tweet, url, 'facebook')!.info.videoFormats).toEqual([])
+  })
+
+  it('tweet com vários vídeos é recusado', () => {
+    expect(() => parsePost({ ...tweet, playlist_id: '1' }, url, 'twitter')).toThrow(/vários vídeos/)
+  })
+})
+
 describe('parsePost: Facebook', () => {
   // campos reais (yt-dlp 2026.12.12) de um reel
   const url = 'https://www.facebook.com/reel/1707975830982979'

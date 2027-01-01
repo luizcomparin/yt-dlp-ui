@@ -12,6 +12,7 @@ describe('splitVideoError', () => {
     expect(splitVideoError('[Instagram] AbC_1: Sem acesso').id).toBe('AbC_1')
     expect(splitVideoError('[Instagram] DhYKiFOIybs: Sem acesso')).toEqual({ id: 'DhYKiFOIybs', message: 'Sem acesso' })
     expect(splitVideoError('[facebook] 1707975830982979: Sem acesso').id).toBe('1707975830982979')
+    expect(splitVideoError('[twitter] 1575199173472927762: Sem acesso').id).toBe('1575199173472927762')
   })
   it('sem id → id null', () => {
     expect(splitVideoError('Unable to download webpage')).toEqual({ id: null, message: 'Unable to download webpage' })
@@ -41,6 +42,11 @@ describe('classifyError', () => {
     ['There is no video in this post', 'unavailable', 'unavailable', false],
     // Facebook (real): reel inexistente
     ['No video found. Check if this post is accessible in your browser without being logged-in. If it is not, then use --cookies-from-browser', 'login', 'restricted', false],
+    // X: a 1ª é real (sensível sem login, removido e só com foto dão a mesma); as outras vêm do código do yt-dlp
+    ['No video could be found in this tweet', 'login', 'restricted', false],
+    ['NSFW tweet requires authentication. Use --cookies-from-browser or --cookies for the authentication.', 'login', 'restricted', false],
+    ['You are not authorized to view this protected tweet. Use --cookies', 'login', 'restricted', false],
+    ['No suitable extractor found for URL https://exemplo.com', 'unavailable', 'unavailable', false],
     ['algo inesperado', 'unknown', 'unavailable', false]
   ]
   it.each(cases)('%s', (msg, kind, availability, transient) => {

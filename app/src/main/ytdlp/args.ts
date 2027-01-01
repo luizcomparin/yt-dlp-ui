@@ -22,8 +22,10 @@ export const SQUARE_CROP_PPA =
 
 export interface DownloadArgsInput {
   url: string
-  /** Título a gravar no arquivo, no lugar do que o site informa (Instagram, Facebook). */
+  /** Título a gravar no arquivo, no lugar do que o site informa (Instagram, Facebook, X). */
   title?: string
+  /** Usa o `display_id` como id, no nome do arquivo e no archive (X: o id do tweet, no lugar do id da mídia). */
+  idFromDisplayId?: boolean
   outputDir: string
   outputTemplate: string
   /** Expressão `-f` (format_id ou seletor). `undefined` = bestaudio. */
@@ -107,7 +109,7 @@ export function buildEnrichArgs(urls: string[], fields: string[], denoPath: stri
 }
 
 /**
- * Extração completa de um post (Instagram, Facebook): uma linha `[ytui:info] {json}`. `ba/b` faz os campos do topo
+ * Extração completa de um post (Instagram, Facebook, X): uma linha `[ytui:info] {json}`. `ba/b` faz os campos do topo
  * serem os do melhor áudio, sem falhar em vídeo mudo. Num carrossel sai uma linha por item.
  */
 export function buildPostArgs(url: string, fields: string[], denoPath: string | null, extra: string[] = []): string[] {
@@ -145,6 +147,7 @@ export function buildDownloadArgs(o: DownloadArgsInput): string[] {
   ]
   // capa quadrada é coisa de música; no vídeo a capa mantém a proporção do quadro
   if (o.cropThumbnail && o.media !== 'video') args.push('--ppa', SQUARE_CROP_PPA)
+  if (o.idFromDisplayId) args.push('--parse-metadata', '%(display_id)s:%(id)s')
   if (o.title) args.push(...titleArgs(o.title))
   args.push('-P', o.outputDir, '-o', o.outputTemplate)
   if (o.archiveFile) args.push('--download-archive', o.archiveFile)

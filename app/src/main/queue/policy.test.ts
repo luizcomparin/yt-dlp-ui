@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { decideOutcome, MAX_ATTEMPTS, numberedTemplate, type ExitInfo } from './policy'
-import { archiveFileFor, parseArchive, partialFiles } from './files'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { archiveFileFor, parseArchive, partialFiles, removePartialFiles } from './files'
 import { mediaFileKey } from '@shared/duplicates'
 
 const exit = (over: Partial<ExitInfo>): ExitInfo => ({
@@ -55,7 +58,7 @@ describe('numberedTemplate', () => {
 
 describe('archive e arquivos parciais', () => {
   it('lê ids do archive', () => {
-    expect(parseArchive('youtube jNQXAC9IVRw\r\nyoutube fcnDmrtj6Sk\n\nsoundcloud 123\ninstagram DhYKiFOIybs\nfacebook 170797\n')).toEqual(['jNQXAC9IVRw', 'fcnDmrtj6Sk', 'ig:DhYKiFOIybs', 'fb:170797'])
+    expect(parseArchive('youtube jNQXAC9IVRw\r\nyoutube fcnDmrtj6Sk\n\nsoundcloud 123\ninstagram DhYKiFOIybs\nfacebook 170797\ntwitter 2130\n')).toEqual(['jNQXAC9IVRw', 'fcnDmrtj6Sk', 'ig:DhYKiFOIybs', 'fb:170797', 'tw:2130'])
   })
   it('lista .part, .ytdl, arquivo e thumbnails', () => {
     const files = partialFiles('C:\\Music', 'C:\\Music\\Me at the zoo.webm')
@@ -67,6 +70,20 @@ describe('archive e arquivos parciais', () => {
       'C:\\Music\\Me at the zoo.webp',
       'C:\\Music\\Me at the zoo.png'
     ])
+  })
+})
+
+describe('temporários de um download HLS (X)', () => {
+  it('apaga os pedaços e a thumbnail, e deixa os outros arquivos', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ytui-hls-'))
+    try {
+      const temp = ['a [1].fhls-718.mp4.part', 'a [1].fhls-718.mp4.ytdl', 'a [1].fhls-718.mp4.part-Frag3', 'a [1].fhls-718.mp4.part-Frag4.part', 'a [1].jpg']
+      for (const f of [...temp, 'a [1].mp4', 'b [2].fhls-718.mp4.part-Frag3']) writeFileSync(join(dir, f), 'x')
+      await removePartialFiles(dir, [join(dir, 'a [1].fhls-718.mp4')])
+      expect(readdirSync(dir).sort()).toEqual(['a [1].mp4', 'b [2].fhls-718.mp4.part-Frag3'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

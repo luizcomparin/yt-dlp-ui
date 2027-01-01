@@ -52,7 +52,7 @@ export function parseRule(choice: string | undefined): MediaRule | null {
 export const defaultRule = (d: MediaDefaults): MediaRule =>
   d.mediaType === 'video' ? { kind: 'video', quality: d.videoQuality } : { kind: 'audio', pref: d.audioFormat }
 
-/** Tipo padrão de um vídeo: o das configurações, exceto no Instagram e no Facebook, que é sempre vídeo (ADR 0010). */
+/** Tipo padrão de um vídeo: o das configurações, exceto nos sites de posts (Instagram, Facebook, X), que é sempre vídeo (ADR 0010). */
 export const defaultMediaFor = (videoId: string, d: MediaDefaults): MediaKind =>
   isPostVideo(videoId) ? 'video' : d.mediaType
 

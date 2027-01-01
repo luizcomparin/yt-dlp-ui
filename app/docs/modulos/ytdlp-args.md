@@ -63,9 +63,9 @@ yt-dlp --encoding utf-8 --color never --no-playlist --js-runtimes deno:<caminho>
 ```
 - `%(.{a,b})j` imprime só os campos pedidos (o yt-dlp omite os nulos).
 - Com `-f bestaudio`, os campos de formato no topo do JSON (`format_id`, `filesize`, `abr`…) são **os do formato que o download vai usar**. Por isso o tamanho mostrado é exato.
-- De `formats` saem os formatos de áudio (só áudio, com `original` para dublagens) e os de vídeo (só vídeo, `https`; sem HLS, storyboards e formatos com áudio embutido). A qualidade do vídeo vem do `format_note` ("1080p60") ou do lado menor do quadro.
+- De `formats` saem os formatos de áudio (só áudio, com `original` para dublagens) e os de vídeo (só vídeo, `https`; sem HLS, exceto no X, storyboards e formatos com áudio embutido). A qualidade do vídeo vem do `format_note` ("1080p60") ou do lado menor do quadro.
 
-- Posts do Instagram e do Facebook usam `buildPostArgs` (`-f ba/b`) e, no download, `titleArgs`: ver [posts](posts.md).
+- Posts do Instagram, do Facebook e do X usam `buildPostArgs` (`-f ba/b`) e, no download, `titleArgs` (e, no X, `idFromDisplayId`): ver [posts](posts.md).
 
 ## Classificação de erros (`errors.ts`)
 `classifyError(msg)` → `{ kind, availability, transient, reason }`. As regras são aplicadas da mais específica para a mais genérica:
@@ -78,14 +78,14 @@ yt-dlp --encoding utf-8 --color never --no-playlist --js-runtimes deno:<caminho>
 | Restrição de idade | `age` |
 | Exclusivo de membros | `members` |
 | YouTube Premium | `premium` |
-| Instagram ou Facebook sem acesso (privado, inexistente ou anônimo negado) | `login` |
+| Instagram, Facebook ou X sem acesso (privado, inexistente ou anônimo negado) | `login` |
 | Bloqueio regional | `geo` |
 | Live ou estreia | `live` |
 | Erro de rede | `network` |
 | "Unavailable" genérico | `unavailable` |
 | Qualquer outro | `unknown` |
 
-`splitVideoError` extrai o ID de `[youtube] <id>: mensagem` (11 caracteres; de `[Instagram]` e `[facebook]`, qualquer tamanho). A mesma classificação é usada na fila (retry, [queue](queue.md)) e no [log de erros](errors.md).
+`splitVideoError` extrai o ID de `[youtube] <id>: mensagem` (11 caracteres; de `[Instagram]`, `[facebook]` e `[twitter]`, qualquer tamanho). A mesma classificação é usada na fila (retry, [queue](queue.md)) e no [log de erros](errors.md).
 
 ## Parser (`parseLine`)
 | Linha | Resultado |
