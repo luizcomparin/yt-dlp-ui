@@ -22,6 +22,8 @@ import * as queue from './queue/manager'
 import { readArchiveIds } from './queue/files'
 import { clearErrors, listErrors } from './errors'
 import { killConsole, runConsole, testCookies } from './console'
+import { pasteCookies, removeCookies, savedCookies } from './cookies'
+import type { Site } from '@shared/sites'
 import { folderInfo, writeM3u } from './library'
 import { cancelExport, getCdState, resolvePlaylist, scanFolder, startExport } from './cdexport'
 import { checkForUpdate, openUpdate } from './update'
@@ -96,6 +98,9 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IpcChannels.consoleRun, (_e, req: ConsoleRunRequest) => runConsole(req))
   ipcMain.handle(IpcChannels.consoleKill, () => killConsole())
   ipcMain.handle(IpcChannels.cookiesTest, () => testCookies())
+  ipcMain.handle(IpcChannels.cookiesSaved, () => savedCookies())
+  ipcMain.handle(IpcChannels.cookiesPaste, () => pasteCookies())
+  ipcMain.handle(IpcChannels.cookiesRemove, (_e, site: Site) => removeCookies(site))
 
   ipcMain.handle(IpcChannels.folderInfo, (_e, outputDir: string, videoIds: string[]) => folderInfo(outputDir, videoIds))
   ipcMain.handle(IpcChannels.m3uWrite, (_e, req: M3uRequest) => writeM3u(req))

@@ -54,7 +54,7 @@ export interface CookieOptions {
 }
 
 /**
- * Cookies (R12): navegador tem prioridade sobre arquivo.
+ * Cookies (R12): navegador ou arquivo (o escolhido ou o dos cookies colados). Navegador tem prioridade sobre arquivo.
  * `--cookies-from-browser firefox` ou `firefox:Perfil`; `--cookies C:\cookies.txt`.
  */
 export function cookieArgs(o: CookieOptions): string[] {

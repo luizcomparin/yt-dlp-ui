@@ -1,7 +1,7 @@
 # Módulo: settings (configurações, presets e cookies)
 
 > Arquivos:
-> - main: `src/main/settings/store.ts`, `ytdlp/args.ts` (`cookieArgs`), `console/index.ts` (`testCookies`)
+> - main: `src/main/settings/store.ts`, `ytdlp/args.ts` (`cookieArgs`), `console/index.ts` (`testCookies`), `cookies/` (cookies colados)
 > - compartilhado: `src/shared/presets.ts` (+ teste), tipos `Settings`, `Preset`, `PRESET_KEYS` em `ipc.ts`
 > - UI: `store/settings.ts`, `components/SettingsDialog.tsx` (modal com abas), `components/Sidebar.tsx` (atalhos na coluna lateral)
 >
@@ -24,7 +24,7 @@
 | `extraArgs` | `""` | Argumentos extras do yt-dlp |
 | `cookiesBrowser` | `""` | Navegador para `--cookies-from-browser` |
 | `cookiesProfile` | `""` | Perfil do navegador (opcional) |
-| `cookiesFile` | `""` | Arquivo `cookies.txt` (usado se não houver navegador) |
+| `cookiesFile` | `""` | Arquivo `cookies.txt` (usado se não houver navegador): o dos cookies colados ou um escolhido pelo usuário |
 | `presets` | `[]` | Presets salvos |
 | `autoM3u` | `true` | Gerar `.m3u8` ao terminar a fila |
 | `orderFileDates` | `true` | Ao gerar o M3U, datas dos arquivos na ordem da playlist |
@@ -51,22 +51,36 @@
 - **Aplicar:** grava os valores do preset nas configurações. "excluir" remove o preset ativo.
 
 ## Cookies (R12)
-- **Para que servem:** vídeos com restrição de idade, privados da própria conta e conteúdo de membros.
+- **Para que servem:** vídeos com restrição de idade, conteúdo sensível do X, privados da própria conta e conteúdo de membros.
 - **Opções:**
+  - **Colados** → `--cookies %APPDATA%\yt-dlp UI\cookies.txt`, montado pelo app (ver abaixo);
   - **Navegador** → `--cookies-from-browser <nav>[:<perfil>]`;
   - **Arquivo** → `--cookies <arquivo>`. O navegador tem prioridade.
 - **Onde são aplicados:** listagem, enriquecimento, downloads e console (com "usar config. do app").
-- **"testar"** (`cookies:test`): roda `yt-dlp --simulate --print "ok %(id)s"` num vídeo público com os cookies e traduz as falhas comuns:
+- **"testar"** (`cookies:test`; só com navegador ou arquivo escolhido): roda `yt-dlp --simulate --print "ok %(id)s"` num vídeo público com os cookies e traduz as falhas comuns:
 
 | Erro | Dica mostrada |
 |---|---|
 | `could not copy`, `database is locked` | Feche o navegador |
-| `decrypt`, `DPAPI`, `app-bound` | Chrome/Edge recentes criptografam os cookies de um jeito que o yt-dlp não lê. Use o Firefox ou um `cookies.txt` |
+| `decrypt`, `DPAPI`, `app-bound` | Chrome/Edge recentes criptografam os cookies de um jeito que o yt-dlp não lê. Cole os cookies ou use o Firefox |
 | `could not find …` | Navegador ou perfil não encontrado |
 
 **Avisos na UI:**
 - Para Chrome/Edge: podem falhar, sendo o Firefox o recomendado.
 - Para todos: muitas requisições com a própria conta podem levar a bloqueio da conta.
+
+### Cookies colados (`src/main/cookies/`)
+Um arquivo só para todos os sites: no formato Netscape, cada linha traz o domínio, e cada site recebe apenas os próprios cookies.
+
+- **Colar** (`cookies:paste`): o processo principal lê a área de transferência; o conteúdo não passa pela janela nem vai para logs.
+  - Cada site colado **com login** substitui os cookies dele; os outros sites não mudam.
+  - Sem o cookie de login (`auth_token` no X, `sessionid` no Instagram, `xs` no Facebook, `SAPISID` ou `__Secure-3PAPISID` no YouTube) ou com ele vencido, o site é ignorado, com aviso.
+  - Cookies de sites não suportados não são guardados.
+- **Lista:** site, validade do login e "Remover". A validade é a do cookie: o site pode encerrar a sessão antes.
+- **Em uso:** o yt-dlp regrava o arquivo ao terminar, o que desfaria a mudança. Colar e remover são recusados enquanto houver um processo com `--cookies` (`cookiesInUse`, no runner).
+- **Segurança:** o arquivo fica em texto puro, na pasta de dados do usuário. Quem o copiar entra nas contas. Não é criptografado porque o yt-dlp precisa lê-lo.
+
+**Validado (2026-12-31), com cookies fictícios e área de transferência simulada:** texto qualquer, X, Instagram somado ao X, Facebook sem login, site não suportado, remover até esvaziar (apaga o arquivo) e alternar com um arquivo externo. O yt-dlp leu e regravou o arquivo sem erro. Não testado com contas reais.
 
 ## Validação (2026-11-11)
 | Caso | Resultado |

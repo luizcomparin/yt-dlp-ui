@@ -45,7 +45,10 @@ const api: RendererApi = {
     onEvent: (cb) => subscribe(IpcChannels.consoleEvent, cb)
   },
   cookies: {
-    test: () => ipcRenderer.invoke(IpcChannels.cookiesTest)
+    test: () => ipcRenderer.invoke(IpcChannels.cookiesTest),
+    saved: () => ipcRenderer.invoke(IpcChannels.cookiesSaved),
+    paste: () => ipcRenderer.invoke(IpcChannels.cookiesPaste),
+    remove: (site) => ipcRenderer.invoke(IpcChannels.cookiesRemove, site)
   },
   errors: {
     list: () => ipcRenderer.invoke(IpcChannels.errorsList),

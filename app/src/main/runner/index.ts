@@ -29,6 +29,10 @@ export function childEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
   return env
 }
 
+/** Processos em andamento com `--cookies`: ao terminar, o yt-dlp regrava o arquivo de cookies. */
+let withCookies = 0
+export const cookiesInUse = (): boolean => withCookies > 0
+
 /** Executa um binário lendo stdout/stderr linha a linha. */
 export function run(bin: string, args: string[], opts: RunOptions = {}): RunHandle {
   const child = spawn(bin, args, {
@@ -36,6 +40,9 @@ export function run(bin: string, args: string[], opts: RunOptions = {}): RunHand
     env: childEnv(opts.env),
     windowsHide: true
   })
+
+  const usesCookies = args.includes('--cookies')
+  if (usesCookies) withCookies++
 
   let killed = false
   const out = new LineSplitter((l) => opts.onStdout?.(l))
@@ -56,6 +63,8 @@ export function run(bin: string, args: string[], opts: RunOptions = {}): RunHand
       resolve({ code, killed })
     })
   })
+
+  if (usesCookies) void done.then(() => withCookies--)
 
   return {
     pid: child.pid,
