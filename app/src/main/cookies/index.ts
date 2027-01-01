@@ -5,7 +5,7 @@ import { SITE_NAME, type Site } from '@shared/sites'
 import { cookiesFile } from '../paths'
 import { cookiesInUse } from '../runner'
 import { getSettings, updateSettings } from '../settings/store'
-import { formatCookies, loginSites, mergeCookies, parseCookies, withoutSite, type Cookie } from './netscape'
+import { formatCookies, mergeCookies, parseCookies, savedSites, withoutSite, type Cookie } from './netscape'
 
 // Cookies colados pelo usuário (R12), num cookies.txt do app. O conteúdo não passa pela janela nem vai para logs.
 
@@ -28,7 +28,17 @@ function assertFree(): void {
   if (cookiesInUse()) throw new Error('Há downloads ou consultas usando os cookies. Espere terminarem (ou pause a fila) e tente de novo.')
 }
 
-export const savedCookies = (): SavedCookies => ({ file: cookiesFile(), sites: loginSites(read()) })
+let lastRead: Cookie[] | null = null
+
+export function savedCookies(): SavedCookies {
+  // com um yt-dlp em andamento o arquivo pode estar pela metade: um login pareceria encerrado
+  if (!lastRead || !cookiesInUse()) lastRead = read()
+  const known = getSettings().cookiesLogins
+  const sites = savedSites(lastRead, known)
+  // inclui os colados antes de existir `cookiesLogins`
+  if (sites.length !== known.length) updateSettings({ cookiesLogins: sites.map((s) => s.site) })
+  return { file: cookiesFile(), sites }
+}
 
 const names = (sites: Site[]): string => sites.map((s) => SITE_NAME[s]).join(', ')
 
@@ -45,6 +55,7 @@ export async function pasteCookies(): Promise<CookiesTestResult> {
     return { ok: false, message: ignored || 'Os cookies copiados não são de um site suportado (YouTube, Instagram, Facebook ou X).' }
   }
   write(cookies)
+  lastRead = cookies
   updateSettings({ cookiesBrowser: '', cookiesFile: cookiesFile() })
   return { ok: true, message: `Cookies salvos: ${names(saved)}.${ignored ? ` Ignorado: ${ignored}` : ''}` }
 }
@@ -52,7 +63,10 @@ export async function pasteCookies(): Promise<CookiesTestResult> {
 export function removeCookies(site: Site): SavedCookies {
   assertFree()
   const rest = withoutSite(read(), site)
-  if (rest.length) write(rest)
+  const logins = getSettings().cookiesLogins.filter((s) => s !== site)
+  lastRead = rest
+  updateSettings({ cookiesLogins: logins })
+  if (savedSites(rest, logins).length) write(rest)
   else {
     rmSync(cookiesFile(), { force: true })
     if (getSettings().cookiesFile === cookiesFile()) updateSettings({ cookiesFile: '' })

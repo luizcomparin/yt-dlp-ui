@@ -23,6 +23,7 @@ const defaults = (): Settings => ({
   cookiesBrowser: '',
   cookiesProfile: '',
   cookiesFile: '',
+  cookiesLogins: [],
   presets: [],
   autoM3u: true,
   orderFileDates: true,

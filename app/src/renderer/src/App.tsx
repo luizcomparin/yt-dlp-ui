@@ -6,6 +6,7 @@ import { QueuePanel } from './components/QueuePanel'
 import { ErrorsDialog } from './components/ErrorsDialog'
 import { ConsoleDialog } from './components/ConsoleDialog'
 import { CdExportDialog } from './components/CdExportDialog'
+import { CookiesNotice } from './components/CookiesNotice'
 import { UpdateNotice } from './components/UpdateNotice'
 import { Icon, ui } from './components/ui'
 import { useCd } from './store/cdexport'
@@ -166,6 +167,7 @@ export default function App() {
           {activeJobs > 0 && <span className="text-[10px] text-blue-300">{activeJobs} {activeJobs === 1 ? 'ativo' : 'ativos'}</span>}
         </button>
       </header>
+      <CookiesNotice onOpen={() => setSettingsTab('network')} />
 
       <div className="flex min-h-0 flex-1">
         {showSidebar && (

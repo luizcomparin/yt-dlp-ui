@@ -61,6 +61,15 @@ export function loginSites(cookies: Cookie[], now = Date.now()): SavedCookieSite
   })
 }
 
+/**
+ * `loginSites` mais os logins já colados (`known`) que sumiram do arquivo, como vencidos: quando o site encerra a
+ * sessão, o yt-dlp apaga o cookie. Sem `known` não dá para saber, pois ele também grava cookies de visitante.
+ */
+export function savedSites(cookies: Cookie[], known: Site[], now = Date.now()): SavedCookieSite[] {
+  const found = loginSites(cookies, now)
+  return SITES.flatMap((site) => found.find((s) => s.site === site) ?? (known.includes(site) ? [{ site, expires: null, expired: true }] : []))
+}
+
 export const withoutSite = (cookies: Cookie[], site: Site): Cookie[] => cookies.filter((c) => siteOfDomain(c.domain) !== site)
 
 export interface Merge {
