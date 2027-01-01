@@ -3,7 +3,7 @@
 > Arquivos:
 > - main: `src/main/settings/store.ts`, `ytdlp/args.ts` (`cookieArgs`), `console/index.ts` (`testCookies`), `cookies/` (cookies colados)
 > - compartilhado: `src/shared/presets.ts` (+ teste), tipos `Settings`, `Preset`, `PRESET_KEYS` em `ipc.ts`
-> - UI: `store/settings.ts`, `components/SettingsDialog.tsx` (modal com abas), `components/Sidebar.tsx` (atalhos na coluna lateral)
+> - UI: `store/settings.ts`, `components/SettingsDialog.tsx` (modal com abas), `components/Sidebar.tsx` (atalhos na coluna lateral), `store/cookies.ts` e `components/CookiesNotice.tsx` (login vencido)
 >
 > Fases: 1 (base), 6 (presets, cookies, evento de mudança) · Requisitos: R12 (cookies)
 
@@ -25,6 +25,7 @@
 | `cookiesBrowser` | `""` | Navegador para `--cookies-from-browser` |
 | `cookiesProfile` | `""` | Perfil do navegador (opcional) |
 | `cookiesFile` | `""` | Arquivo `cookies.txt` (usado se não houver navegador): o dos cookies colados ou um escolhido pelo usuário |
+| `cookiesLogins` | `[]` | Sites com login colado, mantido pelo app para perceber sessões encerradas |
 | `presets` | `[]` | Presets salvos |
 | `autoM3u` | `true` | Gerar `.m3u8` ao terminar a fila |
 | `orderFileDates` | `true` | Ao gerar o M3U, datas dos arquivos na ordem da playlist |
@@ -77,6 +78,12 @@ Um arquivo só para todos os sites: no formato Netscape, cada linha traz o domí
   - Sem o cookie de login (`auth_token` no X, `sessionid` no Instagram, `xs` no Facebook, `SAPISID` ou `__Secure-3PAPISID` no YouTube) ou com ele vencido, o site é ignorado, com aviso.
   - Cookies de sites não suportados não são guardados.
 - **Lista:** site, validade do login e "Remover". A validade é a do cookie: o site pode encerrar a sessão antes.
+- **Extensão recomendada:** a UI indica a "Get cookies.txt LOCALLY" (código aberto, exporta no formato Netscape sem enviar nada para fora), com links para a [Chrome Web Store](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) e o [Firefox](https://addons.mozilla.org/firefox/addon/get-cookies-txt-locally/).
+- **Aviso de login vencido:** faixa abaixo do cabeçalho, com "Atualizar cookies" (abre a aba), e "vencido" na aba Rede e proteção. Conferido ao abrir, a cada 5 min e ao focar a janela. Dispensar vale até reabrir o app.
+  - **Data vencida:** o cookie de login continua no arquivo, com a validade no passado.
+  - **Sessão encerrada pelo site:** se o site manda apagar o cookie, o yt-dlp o tira do arquivo. O app percebe porque guarda em `cookiesLogins` os sites colados. Só olhar o arquivo não basta: o yt-dlp também grava cookies de visitante de sites nunca colados.
+  - **Não detecta:** sessão recusada sem o site apagar o cookie (o erro aparece só no download), nem logins vencidos no navegador ou num arquivo escolhido pelo usuário.
+  - Com um yt-dlp usando os cookies, vale a última leitura: o arquivo pode estar sendo regravado.
 - **Em uso:** o yt-dlp regrava o arquivo ao terminar, o que desfaria a mudança. Colar e remover são recusados enquanto houver um processo com `--cookies` (`cookiesInUse`, no runner).
 - **Segurança:** o arquivo fica em texto puro, na pasta de dados do usuário. Quem o copiar entra nas contas. Não é criptografado porque o yt-dlp precisa lê-lo.
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { AntiBlockProfile, AudioPreference, CookieBrowser, CookiesTestResult, MediaKind, NumberMode, SavedCookies, Settings, VideoContainer, VideoQuality } from '@shared/ipc'
+import type { AntiBlockProfile, AudioPreference, CookieBrowser, CookiesTestResult, MediaKind, NumberMode, Settings, VideoContainer, VideoQuality } from '@shared/ipc'
 import { VIDEO_QUALITIES } from '@shared/media'
 import { PROFILES } from '@shared/antiblock'
 import { matchingPreset, presetValuesFrom, presetValuesOf, upsertPreset } from '@shared/presets'
@@ -9,6 +9,7 @@ import { cleanError } from '@renderer/lib/ipcError'
 import { useSettings } from '@renderer/store/settings'
 import { missingVideoInfo, usePlaylist } from '@renderer/store/playlist'
 import { useDeps } from '@renderer/store/deps'
+import { useCookies, useExpiredLogins } from '@renderer/store/cookies'
 import { DepsPanel } from './DepsPanel'
 import { Icon, Segmented, Toggle, ui } from './ui'
 
@@ -350,20 +351,26 @@ function NetworkTab({ settings, save }: SectionProps) {
   )
 }
 
+const COOKIES_EXTENSION = {
+  chrome: 'https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc',
+  firefox: 'https://addons.mozilla.org/firefox/addon/get-cookies-txt-locally/'
+}
+
 /** Cookies (R12): colados (um login por site), arquivo cookies.txt ou navegador. */
 function CookiesRow({ settings, save }: SectionProps) {
   const [testing, setTesting] = useState(false)
   const [result, setResult] = useState<CookiesTestResult | null>(null)
-  const [saved, setSaved] = useState<SavedCookies | null>(null)
+  const saved = useCookies((s) => s.saved)
+  const refresh = useCookies((s) => s.refresh)
   const ownFile = !!saved && settings.cookiesFile !== '' && settings.cookiesFile !== saved.file // cookies.txt escolhido pelo usuário
   const enabled = !!settings.cookiesBrowser || ownFile
 
-  useEffect(() => void window.api.cookies.saved().then(setSaved), [])
+  useEffect(() => void refresh(), [refresh])
 
   const paste = async (): Promise<void> => {
     try {
       setResult(await window.api.cookies.paste())
-      setSaved(await window.api.cookies.saved())
+      await refresh()
     } catch (e) {
       setResult({ ok: false, message: cleanError(e) })
     }
@@ -371,7 +378,7 @@ function CookiesRow({ settings, save }: SectionProps) {
   const remove = async (site: Site): Promise<void> => {
     setResult(null)
     try {
-      setSaved(await window.api.cookies.remove(site))
+      useCookies.setState({ saved: await window.api.cookies.remove(site) })
     } catch (e) {
       setResult({ ok: false, message: cleanError(e) })
     }
@@ -425,7 +432,7 @@ function CookiesRow({ settings, save }: SectionProps) {
                 <div key={c.site} className="flex items-center gap-2 text-xs">
                   <span className="font-medium">{SITE_NAME[c.site]}</span>
                   <span className={`flex-1 ${c.expired ? 'text-rose-300' : 'text-white/60'}`}>
-                    {c.expired ? 'login vencido: cole de novo' : c.expires ? `login até ${new Date(c.expires).toLocaleDateString('pt-BR')}` : 'com login'}
+                    {c.expired ? `${c.expires ? `login vencido em ${new Date(c.expires).toLocaleDateString('pt-BR')}` : 'sessão encerrada pelo site'}: cole de novo` : c.expires ? `login até ${new Date(c.expires).toLocaleDateString('pt-BR')}` : 'com login'}
                   </span>
                   <button className={ui.btn} onClick={() => void remove(c.site)} aria-label={`Remover cookies: ${SITE_NAME[c.site]}`}>Remover</button>
                 </div>
@@ -453,6 +460,14 @@ function CookiesRow({ settings, save }: SectionProps) {
           )}
           {result && <span className={result.ok ? 'text-emerald-300' : 'text-rose-300'}>{result.ok ? '✓ ' : '✗ '}{result.message}</span>}
         </div>
+        {!settings.cookiesBrowser && !ownFile && (
+          <p className={ui.help}>
+            Recomendado: a extensão <strong className="font-semibold text-white/60">Get cookies.txt LOCALLY</strong> (
+            <a className="text-blue-400 hover:underline" href={COOKIES_EXTENSION.chrome} target="_blank" rel="noreferrer">Chrome, Edge, Brave…</a> ou{' '}
+            <a className="text-blue-400 hover:underline" href={COOKIES_EXTENSION.firefox} target="_blank" rel="noreferrer">Firefox</a>), de código aberto, que
+            não envia os cookies para fora. Com a conta conectada, abra o site e use a extensão para copiar os cookies.
+          </p>
+        )}
         {!settings.cookiesBrowser && !ownFile && (
           <p className={ui.help}>
             Copie os cookies do site no formato Netscape e clique em Colar. Repita para cada site (YouTube, Instagram, Facebook, X): colar um não apaga os
@@ -533,6 +548,7 @@ export function SettingsDialog({ initialTab = 'files', onClose }: { initialTab?:
   const save = useSettings((s) => s.save)
   const deps = useDeps((s) => s.statuses)
   const [tab, setTab] = useState<SettingsTab>(initialTab)
+  const expiredLogins = useExpiredLogins().length > 0
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -549,7 +565,7 @@ export function SettingsDialog({ initialTab = 'files', onClose }: { initialTab?:
   const activeAutomations = AUTOMATIONS.filter((a) => settings[a.key]).length
   const badges: Record<SettingsTab, ReactNode> = {
     files: null,
-    network: <span className="text-white/40">{PROFILES[settings.antiBlock]?.label}</span>,
+    network: expiredLogins ? <span className="text-amber-300">vencido</span> : <span className="text-white/40">{PROFILES[settings.antiBlock]?.label}</span>,
     automation: <span className="text-white/40">{activeAutomations} {activeAutomations === 1 ? 'ativa' : 'ativas'}</span>,
     advanced: null,
     deps: deps.length === 0 ? null : missing ? <span className="text-rose-300">faltam {missing}</span> : stuck ? <span className="text-amber-300">sem resposta</span> : <span className="text-emerald-400">ok</span>

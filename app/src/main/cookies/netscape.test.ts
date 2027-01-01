@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCookies, loginSites, mergeCookies, parseCookies, siteOfDomain, withoutSite } from './netscape'
+import { formatCookies, loginSites, mergeCookies, parseCookies, savedSites, siteOfDomain, withoutSite } from './netscape'
 
 const NOW = 1_800_000_000_000
 const LATER = 1_900_000_000
@@ -59,4 +59,12 @@ it('loginSites informa validade, sessão e vencidos; withoutSite remove só um',
     { site: 'twitter', expires: LATER * 1000, expired: false }
   ])
   expect(loginSites(withoutSite(cookies, 'twitter'), NOW).map((s) => s.site)).toEqual(['instagram', 'facebook'])
+})
+
+it('savedSites: login colado que sumiu do arquivo conta como vencido; cookies de visitante não', () => {
+  const cookies = parse(line('.x.com', 'guest_id'), line('.instagram.com', 'sessionid'), line('.youtube.com', 'PREF'))
+  expect(savedSites(cookies, ['twitter', 'instagram'], NOW)).toEqual([
+    { site: 'instagram', expires: LATER * 1000, expired: false },
+    { site: 'twitter', expires: null, expired: true }
+  ])
 })

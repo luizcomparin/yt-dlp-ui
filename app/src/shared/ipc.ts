@@ -134,6 +134,8 @@ export interface Settings {
   cookiesProfile: string
   /** Arquivo cookies.txt (formato Netscape). Usado se `cookiesBrowser` estiver vazio. */
   cookiesFile: string
+  /** Sites com login colado: se o login sumir do arquivo, o site encerrou a sessão (mantido pelo app). */
+  cookiesLogins: Site[]
   /** Presets de configurações de download salvos pelo usuário. */
   presets: Preset[]
   /** Gera a playlist .m3u8 automaticamente quando a fila termina (R10). */
@@ -491,7 +493,7 @@ export interface CookiesTestResult {
 /** Site com login nos cookies colados. */
 export interface SavedCookieSite {
   site: Site
-  /** Validade do login (timestamp); null = sem data. O site pode encerrar antes. */
+  /** Validade do login (timestamp); null = sem data, ou sessão encerrada pelo site (`expired`). */
   expires: number | null
   expired: boolean
 }
